@@ -190,6 +190,7 @@ extern "C" const char* resa_carpeta_datos() {
 }
 
 extern "C" void resa_mando_tactil_crear();
+extern "C" void resa_hilo_juego();
 void PortHangWaitForUser(bool waiting);
 
 // En segundo plano SDL deja el hilo del juego parado en SDL_PollEvent hasta volver: no es un cuelgue, y el watchdog
@@ -229,6 +230,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char** 
         _exit(0);
     }
     RedirigirSalida();
+    resa_hilo_juego();  // las pistas de rendimiento (rendimiento.cpp): este es el hilo del juego
     CarpetaUsuario(argc, argv);
     PrepararLog();
     // Sin la ventana de seleccion de PC (en el movil no hay nada que elegir): GL ES 2 directo

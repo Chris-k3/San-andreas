@@ -1,0 +1,95 @@
+# APK de reSA Android Evolved con los cambios de rendimiento (objetivo 45 fps), compilado en Linux.
+# Cada push a main publica el APK en la release "ultima" (se descarga directo desde el telefono).
+name: APK 45 fps
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk
+  cancel-in-progress: true
+
+env:
+  NDK_VERSION: 28.2.13676358
+  PAQUETE: org.resa.evolved.opt
+  NOMBRE: reSA 45
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: SDK, NDK y herramientas
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build ccache > /dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "ndk;${NDK_VERSION}" "build-tools;36.0.0" "platforms;android-36" > /dev/null
+          echo "NDK=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Fuentes (sa_modern + parches, SDL2, OpenAL Soft)
+        run: bash tools/ci_fuentes.sh
+
+      - name: Cache de compilacion
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ env.NDK_VERSION }}-${{ github.sha }}
+          restore-keys: ccache-${{ env.NDK_VERSION }}-
+
+      - name: Llave de firma (la misma en cada build, para actualizar sin desinstalar)
+        uses: actions/cache@v4
+        with:
+          path: .build/android/debug.keystore
+          key: llave-firma-v1
+
+      - name: Compilar el motor (arm64)
+        run: |
+          ccache --max-size=2G
+          cmake -G Ninja -S native/sa -B .build/sa-android \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_shared \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG -mtune=cortex-a76" \
+            -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG -mtune=cortex-a76" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DPython3_EXECUTABLE="$(which python3)" \
+            -DRESA_OGG_DIR="$PWD/upstream/sa_modern/thirdparty/libogg-1.3.6" \
+            -DRESA_VORBIS_DIR="$PWD/upstream/sa_modern/thirdparty/libvorbis-1.3.7" \
+            -DRESA_OGG_INC="$PWD/upstream/sa_modern/thirdparty/libogg-1.3.6/include"
+          cmake --build .build/sa-android --target resa_sa -j "$(nproc)"
+          ccache --show-stats | head -5
+
+      - name: Empaquetar el APK
+        run: |
+          VERSION="$(grep -o 'versionName="[^"]*"' android_sa/AndroidManifest.xml | cut -d'"' -f2)-45fps.${{ github.run_number }}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          python3 tools/ci_sa_apk.py --sdk "$ANDROID_HOME" --ndk "$NDK" --build .build/sa-android \
+            --salida "dist/reSA-45fps-v${VERSION}-arm64.apk" \
+            --paquete "$PAQUETE" --nombre "$NOMBRE" --version "$VERSION"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reSA-45fps-arm64
+          path: dist/*.apk
+
+      - name: Publicar en la release "ultima"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ultima --yes --cleanup-tag 2>/dev/null || true
+          gh release create ultima dist/*.apk --target "$GITHUB_SHA" --latest \
+            --title "reSA 45 fps v${VERSION}" \
+            --notes "APK arm64 con los cambios de rendimiento (45 fps por defecto, 75 % de resolucion). Se instala junto al reSA original y usa la misma carpeta reSA. Commit ${GITHUB_SHA::7}."

@@ -1382,7 +1382,8 @@ final class MandoTactil extends View {
                 () -> { apuntadoFijo = !apuntadoFijo; ajustes.edit().putBoolean("apuntado_fijo", apuntadoFijo).apply(); }));
             botones.add(new Pildora(String.format(Textos.t(Textos.INVERTIR_Y), Textos.t(invertirY ? Textos.SI : Textos.NO)),
                 invertirY, () -> { invertirY = !invertirY; ajustes.edit().putBoolean("invertir_y", invertirY).apply(); }));
-            int resolucion = ajustes.getInt("resolucion", 100), limite = ajustes.getInt("limite", 60);
+            int resolucion = ajustes.getInt("resolucion", SaActivity.RESOLUCION_INICIAL),
+                limite = ajustes.getInt("limite", SaActivity.LIMITE_INICIAL);
             botones.add(new Pildora(String.format(Textos.t(Textos.RESOLUCION), resolucion), false, () -> {
                 int[] pasos = {100, 85, 75, 67, 50};
                 int i = 0;
@@ -1390,8 +1391,12 @@ final class MandoTactil extends View {
                 ajustes.edit().putInt("resolucion", pasos[(i + 1) % pasos.length]).apply();
                 avisarReinicio();
             }));
-            botones.add(new Pildora(String.format(Textos.t(Textos.LIMITE), limite), limite == 60, () -> {
-                ajustes.edit().putInt("limite", limite == 30 ? 60 : 30).apply();
+            botones.add(new Pildora(String.format(Textos.t(Textos.LIMITE), limite), limite > 30, () -> {
+                // 40 cabe justo en una pantalla de 120 Hz (cada fotograma, 3 refrescos); 45, en una de 90 Hz
+                int[] pasos = SaActivity.LIMITES;
+                int i = 0;
+                while (i < pasos.length && pasos[i] != limite) i++;
+                ajustes.edit().putInt("limite", pasos[(i + 1) % pasos.length]).apply();
                 avisarReinicio();
             }));
             botones.add(new Pildora(Textos.t(Textos.RESTABLECER_TODO), false, this::restablecer));

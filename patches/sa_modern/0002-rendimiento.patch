@@ -1,0 +1,47 @@
+diff --git a/port/linux/platform/osw_linux.cpp b/port/linux/platform/osw_linux.cpp
+index dbac34a3..3cdcc5d9 100644
+--- a/port/linux/platform/osw_linux.cpp
++++ b/port/linux/platform/osw_linux.cpp
+@@ -240,6 +240,7 @@ static int32 FrameLimitInUse()
+ // starts the count again; uncapped, no wait
+ #ifdef __ANDROID__
+ extern "C" void resa_fotograma();
++extern "C" void resa_fin_trabajo();  // reSA (rendimiento): el trabajo del fotograma acaba aqui, antes de la espera
+ #endif
+ 
+ static void WaitForFrameLimit()
+@@ -2133,6 +2134,9 @@ int main(int argc, char **argv)
+                 break;
+             case GS_PLAYING_GAME: {
+                 if (bRWInitialised) {  // the frame limit (#4932)
++#ifdef __ANDROID__
++                    resa_fin_trabajo();
++#endif
+                     WaitForFrameLimit();
+ #ifdef __ANDROID__
+                     resa_fotograma();  // reSA: los fps (native/sa/android/estado_juego.cpp)
+diff --git a/port/linux/renderer/RWMBR/SDK/rq/RenderQueue.cpp b/port/linux/renderer/RWMBR/SDK/rq/RenderQueue.cpp
+index 9e44327b..7552371c 100644
+--- a/port/linux/renderer/RWMBR/SDK/rq/RenderQueue.cpp
++++ b/port/linux/renderer/RWMBR/SDK/rq/RenderQueue.cpp
+@@ -13,6 +13,10 @@ bool IsLowSpecDevice();
+ // defined in OS_AND/ANDMain.cpp
+ extern "C" int IsAndroidPaused;
+ extern "C" int AndroidGLReleased;
++#ifdef __ANDROID__
++// reSA (rendimiento): el hilo de render entra en la sesion de ADPF (native/sa/android/rendimiento.cpp)
++extern "C" void resa_hilo_render();
++#endif
+ 
+ // PC: the commands are the selected backend's (RQBackend.h, #4685), but for rqFree and rqCopy, this file's
+ void RQ_Command_rqFree(char *&qData);
+@@ -208,6 +212,9 @@ static bool GraphicsThreadHasWork()
+ 
+ unsigned int GraphicsThread(void *data)
+ {
++#ifdef __ANDROID__
++    resa_hilo_render();
++#endif
+     OS_ThreadMakeCurrent();
+     OS_ThreadSetValue(renderQueue);
+     while (!KillGraphicsThread)

@@ -25,7 +25,7 @@ import java.nio.charset.StandardCharsets;
 final class InformeFallos {
     private InformeFallos() {}
 
-    private static final String ISSUES = "https://github.com/codepdbh/resa-android-evolved/issues/new";
+    private static final String ISSUES = "https://github.com/Chris-k3/resa-android-evolved/issues/new";
     private static final int COLA_URL = 3500;      // lo que cabe del registro en el enlace del issue
     private static final int COLA_COMPARTIR = 200_000;
 

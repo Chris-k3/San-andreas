@@ -59,9 +59,16 @@ target_compile_definitions(PkgConfig::OPENAL INTERFACE AL_LIBTYPE_STATIC)
 set(OPENAL_FOUND ON)
 
 # --- ogg y vorbis (fuentes de la cache de Conan) ------------------------------------------------------------------------
-file(GLOB OGG_DIR LIST_DIRECTORIES true "${RESA_CONAN}/ogg*/s/src")
-file(GLOB VORBIS_DIR LIST_DIRECTORIES true "${RESA_CONAN}/vorbi*/s/src")
-file(GLOB OGG_INC LIST_DIRECTORIES true "${RESA_CONAN}/b/ogg*/p/include")
+# sin Conan (Linux, GitHub Actions): -DRESA_OGG_DIR, -DRESA_VORBIS_DIR y -DRESA_OGG_INC con las fuentes de xiph
+if(RESA_OGG_DIR)
+  set(OGG_DIR "${RESA_OGG_DIR}")
+  set(VORBIS_DIR "${RESA_VORBIS_DIR}")
+  set(OGG_INC "${RESA_OGG_INC}")
+else()
+  file(GLOB OGG_DIR LIST_DIRECTORIES true "${RESA_CONAN}/ogg*/s/src")
+  file(GLOB VORBIS_DIR LIST_DIRECTORIES true "${RESA_CONAN}/vorbi*/s/src")
+  file(GLOB OGG_INC LIST_DIRECTORIES true "${RESA_CONAN}/b/ogg*/p/include")
+endif()
 foreach(v OGG_DIR VORBIS_DIR OGG_INC)
   list(LENGTH ${v} n)
   if(NOT n EQUAL 1)
@@ -106,7 +113,8 @@ set_property(SOURCE ${SA_MODERN}/port/linux/platform/osw_linux.cpp DIRECTORY ${S
 target_sources(gta_sa PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/android/sdl_main.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/android/mando_tactil.cpp ${CMAKE_CURRENT_SOURCE_DIR}/android/estado_juego.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/android/cleo.cpp ${CMAKE_CURRENT_SOURCE_DIR}/android/cleo_audio.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/android/cleo_plus.cpp ${CMAKE_CURRENT_SOURCE_DIR}/android/modloader.cpp)
+  ${CMAKE_CURRENT_SOURCE_DIR}/android/cleo_plus.cpp ${CMAKE_CURRENT_SOURCE_DIR}/android/modloader.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/android/rendimiento.cpp)
 # el estado del juego para el mando tactil se lee con las cabeceras del juego
 set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/android/estado_juego.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/android/cleo.cpp ${CMAKE_CURRENT_SOURCE_DIR}/android/cleo_audio.cpp
@@ -116,5 +124,5 @@ set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/android/estado_juego.cpp
 # El ejecutable gta_sa como libmain.so: SDLActivity la carga y llama a SDL_main (la main() del juego con SDL_main.h)
 set_target_properties(gta_sa PROPERTIES OUTPUT_NAME main PREFIX lib SUFFIX .so)
 target_link_options(gta_sa PRIVATE -shared -Wl,--no-undefined)
-target_link_libraries(gta_sa PRIVATE android log)
+target_link_libraries(gta_sa PRIVATE android log dl)
 add_custom_target(resa_sa ALL DEPENDS gta_sa SDL2)

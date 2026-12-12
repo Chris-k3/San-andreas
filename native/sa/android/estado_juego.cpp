@@ -108,9 +108,12 @@ static volatile float gFps;
 
 extern "C" int resa_camara_raton();
 void CleoAudioFotograma();
+void ResaRendimientoFotograma();
 
 extern "C" void resa_fotograma()
 {
+    // las pistas de rendimiento (rendimiento.cpp): el trabajo del fotograma que acaba de terminar
+    ResaRendimientoFotograma();
     // la camara tactil como raton (MandoTactil.java la cambia a stick mientras se fija un objetivo)
     CCamera::m_bUseMouse3rdPerson = resa_camara_raton() != 0;
     // el audio de los scripts CLEO sigue a lo suyo y se pausa con el juego

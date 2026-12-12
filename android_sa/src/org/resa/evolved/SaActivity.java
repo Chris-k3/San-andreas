@@ -24,6 +24,8 @@ public final class SaActivity extends SDLActivity {
         super.onCreate(estado);
         InformeFallos.vigilarExcepciones();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // la frecuencia de la pantalla que encaja con el limite de fps (45 -> 90 Hz, 40 -> 120 Hz)
+        elegirFrecuencia(getSharedPreferences("mando_tactil", MODE_PRIVATE).getInt("limite", LIMITE_INICIAL));
         if (Build.VERSION.SDK_INT >= 28) {
             // pantalla completa tambien bajo el notch: el juego usa todo el ancho (panoramica)
             getWindow().getAttributes().layoutInDisplayCutoutMode =
@@ -56,6 +58,44 @@ public final class SaActivity extends SDLActivity {
     protected void onDestroy() {
         super.onDestroy();
         android.os.Process.killProcess(android.os.Process.myPid());
+    }
+
+    /** Calidad por defecto: pensada para gama media (Helio G99, Mali-G57): 45 fps al 75 % de resolucion. */
+    static final int LIMITE_INICIAL = 45;
+    static final int RESOLUCION_INICIAL = 75;
+    /** Los limites que ofrece el editor del mando. */
+    static final int[] LIMITES = {30, 40, 45, 60};
+
+    /**
+     * Pide a la pantalla la frecuencia mas baja (de 60 Hz para arriba) que sea multiplo exacto del limite de fps, para
+     * que cada fotograma dure lo mismo en pantalla: 45 fps en 90 Hz, 40 en 120, 30 y 60 en 60. Si no hay ninguna
+     * exacta (45 fps en una pantalla de 60/120 Hz), la mas alta, que es donde menos se nota el desfase.
+     */
+    private void elegirFrecuencia(int limite) {
+        if (Build.VERSION.SDK_INT < 23 || limite <= 0) return;
+        try {
+            android.view.Display pantalla = getWindowManager().getDefaultDisplay();
+            android.view.Display.Mode actual = pantalla.getMode();
+            android.view.Display.Mode exacta = null, alta = null;
+            for (android.view.Display.Mode m : pantalla.getSupportedModes()) {
+                if (m.getPhysicalWidth() != actual.getPhysicalWidth()
+                        || m.getPhysicalHeight() != actual.getPhysicalHeight()) continue;
+                float hz = m.getRefreshRate();
+                if (alta == null || hz > alta.getRefreshRate()) alta = m;
+                float veces = hz / limite;
+                if (hz >= 59f && Math.abs(veces - Math.round(veces)) < 0.03f
+                        && (exacta == null || hz < exacta.getRefreshRate())) exacta = m;
+            }
+            android.view.Display.Mode elegido = exacta != null ? exacta : alta;
+            if (elegido == null) return;
+            WindowManager.LayoutParams atributos = getWindow().getAttributes();
+            atributos.preferredDisplayModeId = elegido.getModeId();
+            getWindow().setAttributes(atributos);
+            android.util.Log.i("reSA", "pantalla: " + elegido.getRefreshRate() + " Hz para " + limite + " fps"
+                + (exacta == null ? " (sin frecuencia exacta)" : ""));
+        } catch (RuntimeException e) {
+            android.util.Log.w("reSA", "pantalla", e);
+        }
     }
 
     private static final int PEDIR_CONTROLES = 4701;
@@ -103,9 +143,10 @@ public final class SaActivity extends SDLActivity {
         // la calidad del mando tactil (editor): resolucion de render y limite de fps, para el motor al arrancar
         android.content.SharedPreferences ajustes = getSharedPreferences("mando_tactil", MODE_PRIVATE);
         try {
-            android.system.Os.setenv("RESA_RESOLUCION", String.valueOf(ajustes.getInt("resolucion", 100)), true);
-            // 60 fps por defecto; el jugador lo cambia a 30 en el editor del mando
-            int limite = ajustes.getInt("limite", 60);
+            android.system.Os.setenv("RESA_RESOLUCION",
+                String.valueOf(ajustes.getInt("resolucion", RESOLUCION_INICIAL)), true);
+            // 45 fps por defecto; el jugador elige 30, 40, 45 o 60 en el editor del mando
+            int limite = ajustes.getInt("limite", LIMITE_INICIAL);
             android.system.Os.setenv("GTASA_PORT_FRAMELIMITER", limite == 30 ? "1" : "0", true);
             android.system.Os.setenv("RESA_FRAMELIMIT", String.valueOf(limite), true);
         } catch (android.system.ErrnoException e) {
