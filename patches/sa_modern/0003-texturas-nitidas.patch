@@ -1,5 +1,5 @@
 diff --git a/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Texture.cpp b/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Texture.cpp
-index 2db6608..ef2cb04 100644
+index 2db6608..14112d3 100644
 --- a/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Texture.cpp
 +++ b/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Texture.cpp
 @@ -138,6 +138,33 @@ RQTextureFormat GetES2TargetFormat(RQRenderTarget *forTarget)
@@ -7,9 +7,9 @@ index 2db6608..ef2cb04 100644
  }
  
 +#ifdef __ANDROID__
-+// reSA (texturas nitidas): mayor que cero mientras se carga un archivo de interfaz (TxdStore.cpp, hilo principal)
++// reSA (texturas nitidas): mayor que cero mientras se carga un archivo de interfaz (definido en TxdStore.cpp, codigo
++// comun: lo que define este backend se renombra con su prefijo, tools/prefix-backend.py)
 +extern "C" int resa_texturas_nitidas;
-+int resa_texturas_nitidas = 0;
 +unsigned char *dxtSwizzler_CreateUncompressedTexture32(GLenum format, unsigned int width, unsigned int height,
 +                                                       const void *data, GLenum &newFormat);
 +
@@ -84,10 +84,10 @@ index 2db6608..ef2cb04 100644
  #endif
          }
 diff --git a/src/Game/RwStuff/TxdStore.cpp b/src/Game/RwStuff/TxdStore.cpp
-index bef7262..5013ff8 100644
+index bef7262..67541a6 100644
 --- a/src/Game/RwStuff/TxdStore.cpp
 +++ b/src/Game/RwStuff/TxdStore.cpp
-@@ -142,6 +142,33 @@ int32 CTxdStore::FindTxdSlotFromHashKey(const int32 hashKey)
+@@ -142,6 +142,34 @@ int32 CTxdStore::FindTxdSlotFromHashKey(const int32 hashKey)
      return -1;
  }
  
@@ -100,6 +100,7 @@ index bef7262..5013ff8 100644
 +// (RQES2Texture.cpp lee resa_texturas_nitidas al crear cada textura). Las del mundo siguen a 16 bits, por el ancho de
 +// banda.
 +extern "C" int resa_texturas_nitidas;
++int resa_texturas_nitidas = 0;
 +
 +static bool ResaTxdDeInterfaz(const char *nombre)
 +{
@@ -121,7 +122,7 @@ index bef7262..5013ff8 100644
  bool CTxdStore::LoadTxd(int32 index, const char *pFilename)
  {
      char path[260];  // #4452: Windows' MAX_PATH as a literal (Android's LoadTxd is empty)
-@@ -154,7 +181,16 @@ bool CTxdStore::LoadTxd(int32 index, const char *pFilename)
+@@ -154,7 +182,16 @@ bool CTxdStore::LoadTxd(int32 index, const char *pFilename)
          pStream = RwStreamOpen(rwSTREAMFILENAME, rwSTREAMREAD, path);
      } while (pStream == NULL);
  
