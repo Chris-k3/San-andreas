@@ -1,6 +1,6 @@
-# APK de reSA Android Evolved con los cambios de rendimiento (objetivo 45 fps), compilado en Linux.
+# APK de reSA Android Evolved con los cambios de rendimiento (objetivo 60 fps estables), compilado en Linux.
 # Cada push a main publica el APK en la release "ultima" (se descarga directo desde el telefono).
-name: APK 45 fps
+name: APK 60 fps
 
 on:
   push:
@@ -17,7 +17,7 @@ concurrency:
 env:
   NDK_VERSION: 28.2.13676358
   PAQUETE: org.resa.evolved.opt
-  NOMBRE: reSA 45
+  NOMBRE: reSA 60
 
 jobs:
   apk:
@@ -74,15 +74,15 @@ jobs:
 
       - name: Empaquetar el APK
         run: |
-          VERSION="$(grep -o 'versionName="[^"]*"' android_sa/AndroidManifest.xml | cut -d'"' -f2)-45fps.${{ github.run_number }}"
+          VERSION="$(grep -o 'versionName="[^"]*"' android_sa/AndroidManifest.xml | cut -d'"' -f2)-60fps.${{ github.run_number }}"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           python3 tools/ci_sa_apk.py --sdk "$ANDROID_HOME" --ndk "$NDK" --build .build/sa-android \
-            --salida "dist/reSA-45fps-v${VERSION}-arm64.apk" \
+            --salida "dist/reSA-60fps-v${VERSION}-arm64.apk" \
             --paquete "$PAQUETE" --nombre "$NOMBRE" --version "$VERSION"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: reSA-45fps-arm64
+          name: reSA-60fps-arm64
           path: dist/*.apk
 
       - name: Publicar en la release "ultima"
@@ -91,5 +91,5 @@ jobs:
         run: |
           gh release delete ultima --yes --cleanup-tag 2>/dev/null || true
           gh release create ultima dist/*.apk --target "$GITHUB_SHA" --latest \
-            --title "reSA 45 fps v${VERSION}" \
-            --notes "APK arm64 con los cambios de rendimiento (45 fps por defecto, 75 % de resolucion). Se instala junto al reSA original y usa la misma carpeta reSA. Commit ${GITHUB_SHA::7}."
+            --title "reSA 60 fps v${VERSION}" \
+            --notes "APK arm64 con los cambios de rendimiento (60 fps por defecto, 67 % de resolucion). Se instala junto al reSA original y usa la misma carpeta reSA. Commit ${GITHUB_SHA::7}."

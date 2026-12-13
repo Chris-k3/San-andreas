@@ -3,7 +3,7 @@
 
 Uso:
     python3 tools/ci_sa_apk.py --sdk $ANDROID_HOME --ndk <ndk> --build .build/sa-android --salida dist/x.apk \
-        [--paquete org.resa.evolved.opt --nombre "reSA 45"] [--keystore debug.keystore]
+        [--paquete org.resa.evolved.opt --nombre "reSA 60"] [--keystore debug.keystore]
 
 Las bibliotecas salen de native/sa (cmake --build ... --target resa_sa): libmain.so y libSDL2.so; libc++_shared.so del
 NDK. Con --paquete el APK se instala junto al original (mismos datos en /sdcard/reSA, ajustes propios).

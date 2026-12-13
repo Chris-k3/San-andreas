@@ -60,9 +60,9 @@ public final class SaActivity extends SDLActivity {
         android.os.Process.killProcess(android.os.Process.myPid());
     }
 
-    /** Calidad por defecto: pensada para gama media (Helio G99, Mali-G57): 45 fps al 75 % de resolucion. */
-    static final int LIMITE_INICIAL = 45;
-    static final int RESOLUCION_INICIAL = 75;
+    /** Calidad por defecto: pensada para gama media (Helio G99, Mali-G57): 60 fps estables al 67 % de resolucion. */
+    static final int LIMITE_INICIAL = 60;
+    static final int RESOLUCION_INICIAL = 67;
     /** Los limites que ofrece el editor del mando. */
     static final int[] LIMITES = {30, 40, 45, 60};
 
@@ -145,7 +145,7 @@ public final class SaActivity extends SDLActivity {
         try {
             android.system.Os.setenv("RESA_RESOLUCION",
                 String.valueOf(ajustes.getInt("resolucion", RESOLUCION_INICIAL)), true);
-            // 45 fps por defecto; el jugador elige 30, 40, 45 o 60 en el editor del mando
+            // 60 fps por defecto; el jugador elige 30, 40, 45 o 60 en el editor del mando
             int limite = ajustes.getInt("limite", LIMITE_INICIAL);
             android.system.Os.setenv("GTASA_PORT_FRAMELIMITER", limite == 30 ? "1" : "0", true);
             android.system.Os.setenv("RESA_FRAMELIMIT", String.valueOf(limite), true);
