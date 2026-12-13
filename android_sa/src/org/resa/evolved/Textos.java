@@ -19,7 +19,8 @@ final class Textos {
         MOD_PLUGIN = 54, MOD_NO_LEIDO = 55, MOD_SIN_ARRANCAR = 56, MOD_HIJO = 57, MOD_NINGUNO = 58, CERRAR = 59,
         MOD_RESUMEN = 60, MODLOADER = 61, ML_RESUMEN = 62, ML_NINGUNO = 63, ML_REINICIO = 64,
         INVERTIR_Y = 65, FALTA_ARCHIVO = 66, AJUSTES_CAMARA = 67, SENS_APUNTAR = 68, SENS_VERTICAL = 69,
-        SUAVIZADO = 70, ZONA_MUERTA = 71, CAMARA_POR_DEFECTO = 72, VOLVER = 73;
+        SUAVIZADO = 70, ZONA_MUERTA = 71, CAMARA_POR_DEFECTO = 72, VOLVER = 73,
+        VOLANTE_STICK = 74, VOLANTE_FLECHAS = 75, AL_SALIR = 76;
 
     private static final String[][] TEXTOS = {
         { // ingles
@@ -47,7 +48,7 @@ final class Textos {
             "Mods are loaded when the game starts: restart it after adding or removing one",
             "Invert camera (vertical): %s",
             "The game data is missing a file:\n%s\n\nCopy the full GTA San Andreas 1.0 PC folder again.",
-            "Camera settings", "Aiming", "Vertical", "Smoothing", "Stick dead zone", "Camera defaults", "< Back"
+            "Camera settings", "Aiming", "Vertical", "Smoothing", "Stick dead zone", "Camera defaults", "< Back", "Steering: stick", "Steering: arrows", "Applies when you close the editor"
         },
         { // frances
             "Modifier les commandes · %s", "Glissez une commande pour la déplacer · touchez-la pour la régler",
@@ -75,7 +76,7 @@ final class Textos {
             "Les mods se chargent au lancement du jeu : relancez-le après en avoir ajouté ou retiré un",
             "Inverser la caméra (vertical) : %s",
             "Il manque un fichier dans les données du jeu :\n%s\n\nCopiez à nouveau le dossier complet de GTA San Andreas 1.0 PC.",
-            "Réglages caméra", "Visée", "Vertical", "Lissage", "Zone morte stick", "Caméra par défaut", "< Retour"
+            "Réglages caméra", "Visée", "Vertical", "Lissage", "Zone morte stick", "Caméra par défaut", "< Retour", "Volant : stick", "Volant : flèches", "S'applique en fermant l'éditeur"
         },
         { // aleman
             "Steuerung bearbeiten · %s", "Element ziehen zum Verschieben · antippen zum Einstellen",
@@ -103,7 +104,7 @@ final class Textos {
             "Mods werden beim Spielstart geladen: nach dem Hinzufügen oder Entfernen neu starten",
             "Kamera umkehren (vertikal): %s",
             "In den Spieldaten fehlt eine Datei:\n%s\n\nKopiere den vollständigen Ordner von GTA San Andreas 1.0 (PC) erneut.",
-            "Kamera-Einstellungen", "Zielen", "Vertikal", "Glättung", "Stick-Totzone", "Kamera-Standard", "< Zurück"
+            "Kamera-Einstellungen", "Zielen", "Vertikal", "Glättung", "Stick-Totzone", "Kamera-Standard", "< Zurück", "Lenkung: Stick", "Lenkung: Pfeile", "Gilt nach dem Schließen des Editors"
         },
         { // italiano
             "Modifica comandi · %s", "Trascina un comando per spostarlo · toccalo per regolarlo",
@@ -131,7 +132,7 @@ final class Textos {
             "I mod si caricano all'avvio del gioco: riavvialo dopo averne aggiunto o tolto uno",
             "Inverti telecamera (verticale): %s",
             "Manca un file nei dati del gioco:\n%s\n\nCopia di nuovo la cartella completa di GTA San Andreas 1.0 per PC.",
-            "Impostazioni camera", "Mira", "Verticale", "Fluidità", "Zona morta stick", "Camera predefinita", "< Indietro"
+            "Impostazioni camera", "Mira", "Verticale", "Fluidità", "Zona morta stick", "Camera predefinita", "< Indietro", "Sterzo: stick", "Sterzo: frecce", "Si applica chiudendo l'editor"
         },
         { // espanol
             "Editar controles · %s", "Arrastra un control para moverlo · tócalo para ajustarlo", "+ Añadir botón",
@@ -158,7 +159,7 @@ final class Textos {
             "Los mods se cargan al abrir el juego: reinícialo después de añadir o quitar uno",
             "Invertir cámara (vertical): %s",
             "Falta un archivo en los datos del juego:\n%s\n\nVuelve a copiar la carpeta completa del GTA San Andreas 1.0 de PC.",
-            "Ajustes de cámara", "Al apuntar", "Vertical", "Suavizado", "Zona muerta stick", "Cámara por defecto", "< Volver"
+            "Ajustes de cámara", "Al apuntar", "Vertical", "Suavizado", "Zona muerta stick", "Cámara por defecto", "< Volver", "Volante: joystick", "Volante: flechas", "Se aplica al cerrar el editor"
         },
     };
 
