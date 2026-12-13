@@ -23,7 +23,7 @@
 #include "Peds/copped.h"
 #include "Pipes/MBR/CustomBuildingDNPipeline.h"
 #include "Renderer/Streaming.h"
-#include "Renderer/Weather.h"
+#include "Renderer/weather.h"
 #include "Renderer/specialfx.h"
 #include "Vehicles/Vehicle.h"
 #include "skeleton/skeleton.h"
