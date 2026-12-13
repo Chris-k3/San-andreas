@@ -151,7 +151,7 @@ final class MandoTactil extends View {
     private static final long HUECO_MS = 50;
     // un boton "repeat" (pedalear rapido) sostenido: toca solo, a este ritmo (pulsado y suelto)
     private static final long REPETIR_MS = 70;
-    private static final float ZONA_MUERTA = 0.12f;
+    private static final float ZONA_MUERTA = 0.12f;  // la zona muerta del stick por defecto (ajustable: zonaMuerta)
 
     private static final class Control {
         String accion;
@@ -205,6 +205,11 @@ final class MandoTactil extends View {
     private final RectF destino = new RectF();
     // preferencias globales
     private float opacidad, tamano, sensibilidad;
+    // la pagina de la camara del editor: al apuntar (parte de la sensibilidad), vertical (parte de la horizontal),
+    // suavizado (0 nada, 0.8 mucho) y la zona muerta del stick de movimiento
+    private float sensApuntar, sensVertical, suavizado, zonaMuerta;
+    private boolean paginaCamara;
+    private float suaveX, suaveY;
     private boolean vibrar;
     // la camara libre: un dedo en la mitad derecha fuera de los botones
     private int punteroCamara = -1;
@@ -254,6 +259,10 @@ final class MandoTactil extends View {
         opacidad = ajustes.getFloat("opacidad", opacidadTema);
         tamano = ajustes.getFloat("tamano", 1f);
         sensibilidad = ajustes.getFloat("sensibilidad", 1f);
+        sensApuntar = ajustes.getFloat("sens_apuntar", 0.7f);
+        sensVertical = ajustes.getFloat("sens_vertical", 1f);
+        suavizado = ajustes.getFloat("suavizado", 0f);
+        zonaMuerta = ajustes.getFloat("zona_muerta", ZONA_MUERTA);
         vibrar = ajustes.getBoolean("vibrar", true);
         mostrarFps = ajustes.getBoolean("fps", false);
         camaraTactil = ajustes.getBoolean("camara_tactil", true);
@@ -394,6 +403,8 @@ final class MandoTactil extends View {
     private void guardarAjustes() {
         SharedPreferences.Editor e = ajustes.edit();
         e.putFloat("opacidad", opacidad).putFloat("tamano", tamano).putFloat("sensibilidad", sensibilidad)
+            .putFloat("sens_apuntar", sensApuntar).putFloat("sens_vertical", sensVertical)
+            .putFloat("suavizado", suavizado).putFloat("zona_muerta", zonaMuerta)
             .putBoolean("vibrar", vibrar);
         // la disposicion editada (las otras se guardaron al salir de su editor)
         if (disposicion != null && cache.containsKey(disposicion)) {
@@ -741,6 +752,7 @@ final class MandoTactil extends View {
     }
 
     private void salirEditor() {
+        paginaCamara = false;
         editando = false;
         eligiendo = false;
         elegido = null;
@@ -1029,8 +1041,15 @@ final class MandoTactil extends View {
             // gira como con un raton: lo deslizado, sin aceleracion ni saltos entre fotogramas
             raton = camaraTactil && !(apuntando && apuntadoFijo);
             if (invertirY) camaraDY = -camaraDY;
+            // suavizado: media movil de lo deslizado (lo que se retrasa sale en los fotogramas siguientes, nada se pierde)
+            suaveX = suaveX * suavizado + camaraDX * (1 - suavizado);
+            suaveY = suaveY * suavizado + camaraDY * (1 - suavizado);
+            camaraDX = suaveX;
+            camaraDY = suaveY * sensVertical;
+            // apuntando con un arma, la sensibilidad de apuntar (mas fina para afinar el tiro)
+            float sens = sensibilidad * (apuntando ? sensApuntar : 1);
             if (raton) {
-                float u = 2.4f * sensibilidad / Math.max(1, escala);
+                float u = 2.4f * sens / Math.max(1, escala);
                 restoX += camaraDX * u;
                 restoY += camaraDY * u;
                 dx = (int) restoX;
@@ -1038,7 +1057,7 @@ final class MandoTactil extends View {
                 restoX -= dx;
                 restoY -= dy;
             } else {
-                float k = 0.09f * sensibilidad / Math.max(1, escala);
+                float k = 0.09f * sens / Math.max(1, escala);
                 ejes[EJE_RX] = limitar(camaraDX * k, -1, 1);
                 ejes[EJE_RY] = limitar(camaraDY * k, -1, 1);
             }
@@ -1057,8 +1076,8 @@ final class MandoTactil extends View {
         float alcance = c.radio * 1.1f;
         float x = (c.dedoX - c.origenX) / alcance, y = (c.dedoY - c.origenY) / alcance;
         float m = (float) Math.hypot(x, y);
-        if (m < ZONA_MUERTA) return;
-        float util = Math.min(1, (m - ZONA_MUERTA) / (1 - ZONA_MUERTA));
+        if (m < zonaMuerta) return;
+        float util = Math.min(1, (m - zonaMuerta) / (1 - zonaMuerta));
         float f = util / m;
         ejes[EJE_LX] = x * f;
         ejes[EJE_LY] = y * f;
@@ -1370,18 +1389,30 @@ final class MandoTactil extends View {
         float dentro = w - 32 * e;
         List<Pildora> botones = new ArrayList<>();
         int filas;
-        if (elegido == null) {
-            filas = 3;
-            botones.add(new Pildora(Textos.t(Textos.VIBRACION) + ": " + Textos.t(vibrar ? Textos.SI : Textos.NO),
-                vibrar, () -> vibrar = !vibrar));
-            botones.add(new Pildora(Textos.t(Textos.FPS) + ": " + Textos.t(mostrarFps ? Textos.SI : Textos.NO),
-                mostrarFps, () -> { mostrarFps = !mostrarFps; fps = 0; }));
+        if (elegido == null && paginaCamara) {
+            // la pagina de la camara: cuatro deslizadores mas (dibujarTarjeta) y sus opciones
+            filas = 5;
             botones.add(new Pildora(Textos.t(camaraTactil ? Textos.CAMARA_TACTIL : Textos.CAMARA_STICK), camaraTactil,
                 () -> { camaraTactil = !camaraTactil; ajustes.edit().putBoolean("camara_tactil", camaraTactil).apply(); }));
             botones.add(new Pildora(Textos.t(apuntadoFijo ? Textos.APUNTADO_FIJO : Textos.APUNTADO_LIBRE), apuntadoFijo,
                 () -> { apuntadoFijo = !apuntadoFijo; ajustes.edit().putBoolean("apuntado_fijo", apuntadoFijo).apply(); }));
             botones.add(new Pildora(String.format(Textos.t(Textos.INVERTIR_Y), Textos.t(invertirY ? Textos.SI : Textos.NO)),
                 invertirY, () -> { invertirY = !invertirY; ajustes.edit().putBoolean("invertir_y", invertirY).apply(); }));
+            botones.add(new Pildora(Textos.t(Textos.CAMARA_POR_DEFECTO), false, () -> {
+                sensibilidad = 1f;
+                sensApuntar = 0.7f;
+                sensVertical = 1f;
+                suavizado = 0f;
+                zonaMuerta = ZONA_MUERTA;
+            }));
+            botones.add(new Pildora(Textos.t(Textos.VOLVER), true, () -> paginaCamara = false));
+        } else if (elegido == null) {
+            filas = 2;
+            botones.add(new Pildora(Textos.t(Textos.AJUSTES_CAMARA), true, () -> paginaCamara = true));
+            botones.add(new Pildora(Textos.t(Textos.VIBRACION) + ": " + Textos.t(vibrar ? Textos.SI : Textos.NO),
+                vibrar, () -> vibrar = !vibrar));
+            botones.add(new Pildora(Textos.t(Textos.FPS) + ": " + Textos.t(mostrarFps ? Textos.SI : Textos.NO),
+                mostrarFps, () -> { mostrarFps = !mostrarFps; fps = 0; }));
             int resolucion = ajustes.getInt("resolucion", SaActivity.RESOLUCION_INICIAL),
                 limite = ajustes.getInt("limite", SaActivity.LIMITE_INICIAL);
             botones.add(new Pildora(String.format(Textos.t(Textos.RESOLUCION), resolucion), false, () -> {
@@ -1440,16 +1471,27 @@ final class MandoTactil extends View {
         texto.setTextAlign(Paint.Align.LEFT);
         texto.setTextSize(14 * e);
         texto.setFakeBoldText(true);
-        lienzo.drawText(elegido == null ? Textos.t(Textos.TODOS) : nombreControl(elegido), l + 16 * e, t + 26 * e, texto);
+        lienzo.drawText(elegido == null ? Textos.t(paginaCamara ? Textos.AJUSTES_CAMARA : Textos.TODOS)
+            : nombreControl(elegido), l + 16 * e, t + 26 * e, texto);
         restaurarTexto();
         float y = t + 40 * e;
-        if (elegido == null) {
+        if (elegido == null && paginaCamara) {
+            float x = l + 16 * e, d = 34 * e;
+            filaDeslizador(lienzo, x, y, dentro, Textos.t(Textos.CAMARA), (sensibilidad - 0.2f) / 3.8f,
+                porcentaje(sensibilidad), f -> sensibilidad = 0.2f + f * 3.8f);
+            filaDeslizador(lienzo, x, y + d, dentro, Textos.t(Textos.SENS_APUNTAR), (sensApuntar - 0.2f) / 1.3f,
+                porcentaje(sensApuntar), f -> sensApuntar = 0.2f + f * 1.3f);
+            filaDeslizador(lienzo, x, y + 2 * d, dentro, Textos.t(Textos.SENS_VERTICAL), (sensVertical - 0.4f) / 1.1f,
+                porcentaje(sensVertical), f -> sensVertical = 0.4f + f * 1.1f);
+            filaDeslizador(lienzo, x, y + 3 * d, dentro, Textos.t(Textos.SUAVIZADO), suavizado / 0.8f,
+                porcentaje(suavizado / 0.8f), f -> suavizado = f * 0.8f);
+            filaDeslizador(lienzo, x, y + 4 * d, dentro, Textos.t(Textos.ZONA_MUERTA), zonaMuerta / 0.35f,
+                porcentaje(zonaMuerta), f -> zonaMuerta = f * 0.35f);
+        } else if (elegido == null) {
             filaDeslizador(lienzo, l + 16 * e, y, dentro, Textos.t(Textos.TAMANO), (tamano - 0.6f) / 1.0f,
                 porcentaje(tamano), f -> tamano = 0.6f + f);
             filaDeslizador(lienzo, l + 16 * e, y + 34 * e, dentro, Textos.t(Textos.OPACIDAD), (opacidad - 0.2f) / 0.8f,
                 porcentaje(opacidad), f -> opacidad = 0.2f + f * 0.8f);
-            filaDeslizador(lienzo, l + 16 * e, y + 68 * e, dentro, Textos.t(Textos.CAMARA), (sensibilidad - 0.4f) / 2.6f,
-                porcentaje(sensibilidad), f -> sensibilidad = 0.4f + f * 2.6f);
         } else {
             Control c = elegido;
             filaDeslizador(lienzo, l + 16 * e, y, dentro, Textos.t(Textos.TAMANO), (c.ajusteEscala - 0.5f) / 1.5f,

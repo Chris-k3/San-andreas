@@ -12,6 +12,8 @@ Rama de rendimiento sobre reSA Android Evolved 0.4.1, pensada para teléfonos co
 | Pistas de rendimiento (ADPF, Android 13+) | `native/sa/android/rendimiento.cpp`, `patches/sa_modern/0002-rendimiento.patch` | El hilo del juego y el de render informan cuánto tarda cada fotograma, y el sistema ajusta frecuencias y núcleos (los A76 del G99). Se desactiva con `RESA_SIN_ADPF`. |
 | `android:appCategory="game"` | `AndroidManifest.xml` | Que el sistema (Game Turbo, modo juego) lo trate como juego. |
 | APK no depurable, `-O2 -mtune=cortex-a76`, D8 en modo release | `.github/workflows/apk.yml`, `tools/ci_sa_apk.py` | Algo menos de trabajo en ART y en la CPU. |
+| Texturas nítidas en el HUD, el radar, las fuentes y los menús | `patches/sa_modern/0003-texturas-nitidas.patch` | Sin DXT (Mali) las texturas con transparencia se descomprimían a RGBA4444: los iconos pequeños, como las letras de las misiones del radar, salían con bandas y bordes dentados. Las de `HUD.TXD`, `FONTS.TXD`, `PCBTNS.TXD`, `FRONTEN*`, `LOADSCS` y `models/txd` se descomprimen ahora a 32 bits; las del mundo siguen a 16 por el ancho de banda. Se desactiva con `RESA_TEXTURAS_16`. |
+| Página de cámara en el editor | `MandoTactil`, `Textos` | Sensibilidad (20–400 %), sensibilidad al apuntar, vertical, suavizado, zona muerta del stick y valores por defecto. |
 | Informes de fallos a este repo | `InformeFallos` | Que los fallos de esta versión no lleguen al repo original. |
 
 El APK usa el paquete `org.resa.evolved.opt` y se llama **reSA 60**: se instala junto al original y comparte la carpeta

@@ -1,0 +1,140 @@
+diff --git a/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Texture.cpp b/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Texture.cpp
+index 2db6608..ef2cb04 100644
+--- a/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Texture.cpp
++++ b/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Texture.cpp
+@@ -138,6 +138,33 @@ RQTextureFormat GetES2TargetFormat(RQRenderTarget *forTarget)
+     return forTarget->GetColorType() == TCT_RGB_565 ? TF_RGB_565 : TF_RGBA_8888;
+ }
+ 
++#ifdef __ANDROID__
++// reSA (texturas nitidas): mayor que cero mientras se carga un archivo de interfaz (TxdStore.cpp, hilo principal)
++extern "C" int resa_texturas_nitidas;
++int resa_texturas_nitidas = 0;
++unsigned char *dxtSwizzler_CreateUncompressedTexture32(GLenum format, unsigned int width, unsigned int height,
++                                                       const void *data, GLenum &newFormat);
++
++// Una DXT en una GPU sin DXT: a 32 bits (RGBA8888) si la textura es de interfaz; si no, wrapped_glCompressedTexImage2D
++// (16 bits)
++static void ResaSubirDescomprimida(bool nitida, GLint level, GLenum formato, GLsizei w, GLsizei h, GLsizei size,
++                                   const void *data)
++{
++    if (nitida)
++    {
++        GLenum tipo;
++        unsigned char *rgba = (unsigned char *)dxtSwizzler_CreateUncompressedTexture32(formato, w, h, data, tipo);
++        if (rgba)
++        {
++            glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
++            free(rgba);
++            return;
++        }
++    }
++    wrapped_glCompressedTexImage2D(GL_TEXTURE_2D, level, formato, w, h, size, data);
++}
++#endif
++
+ class ES2Texture : public RQTexture
+ {
+ public:
+@@ -145,16 +172,25 @@ public:
+     static GLuint boundTextures[8];
+     static GLuint activeTextures[3];
+     GLuint texID;
++#ifdef __ANDROID__
++    bool nitida;  // reSA: de un archivo de interfaz (TxdStore.cpp): sin DXT se descomprime a 32 bits, no a 16
++#endif
+ 
+     ES2Texture(RQTextureFormat f, unsigned int w, unsigned int h, bool mips)
+         : RQTexture(f, w, h, mips),
+           texID(0)
+     {
++#ifdef __ANDROID__
++        nitida = resa_texturas_nitidas > 0;
++#endif
+     }
+     ES2Texture(RQRenderTarget *forTarget, unsigned int w, unsigned int h)
+         : RQTexture(GetES2TargetFormat(forTarget), w, h, false),
+           texID(0)
+     {
++#ifdef __ANDROID__
++        nitida = false;
++#endif
+         target = forTarget;
+     }
+     virtual ~ES2Texture()
+@@ -475,7 +511,11 @@ void RQ_Command_rqTextureMip(char *&qData)
+             }
+         }
+         if (!RQHasCap(RQC_DXT) && !RQHasCap(RQC_ATC) && tex->GetFormat() >= TF_DXT1 && tex->GetFormat() <= TF_DXT5)
++#ifdef __ANDROID__
++            ResaSubirDescomprimida(tex->nitida, level, info.type, physX, physY, size, imgData);
++#else
+             wrapped_glCompressedTexImage2D(GL_TEXTURE_2D, level, info.type, physX, physY, size, imgData);
++#endif
+         else
+         {
+             // the size of PVRTC 4bpp RGBA's mips is recomputed (8x8 at least) rather than taken from the queue
+@@ -503,7 +543,7 @@ void RQ_Command_rqTextureMip(char *&qData)
+                         info.type, physX, physY);
+                 RQCaps[RQC_DXT] = false;
+                 dxtSwizzler_GetNativeFormat();
+-                wrapped_glCompressedTexImage2D(GL_TEXTURE_2D, level, info.type, physX, physY, size, imgData);
++                ResaSubirDescomprimida(tex->nitida, level, info.type, physX, physY, size, imgData);
+             }
+ #endif
+         }
+diff --git a/src/Game/RwStuff/TxdStore.cpp b/src/Game/RwStuff/TxdStore.cpp
+index bef7262..5013ff8 100644
+--- a/src/Game/RwStuff/TxdStore.cpp
++++ b/src/Game/RwStuff/TxdStore.cpp
+@@ -142,6 +142,33 @@ int32 CTxdStore::FindTxdSlotFromHashKey(const int32 hashKey)
+     return -1;
+ }
+ 
++#ifdef __ANDROID__
++#include <stdlib.h>
++#include <string.h>
++// reSA (texturas nitidas): en una GPU sin DXT (Mali, PowerVR) las DXT se descomprimen al subirlas, a 16 bits (RGBA4444
++// las que tienen transparencia). En los iconos pequenos del HUD (las letras de las misiones del radar), las fuentes y los
++// menus eso deja bandas de color y bordes dentados: las texturas de estos archivos se descomprimen a 32 bits
++// (RQES2Texture.cpp lee resa_texturas_nitidas al crear cada textura). Las del mundo siguen a 16 bits, por el ancho de
++// banda.
++extern "C" int resa_texturas_nitidas;
++
++static bool ResaTxdDeInterfaz(const char *nombre)
++{
++    if (getenv("RESA_TEXTURAS_16"))
++        return false;
++    static const char *const interfaz[] = {"FONTS.TXD", "HUD.TXD", "PCBTNS.TXD", "FRONTEN", "LOADSCS", "TXD\\", "TXD/"};
++    char mayus[260];
++    size_t n = 0;
++    for (; nombre[n] && n < sizeof(mayus) - 1; n++)
++        mayus[n] = (nombre[n] >= 'a' && nombre[n] <= 'z') ? nombre[n] - 'a' + 'A' : nombre[n];
++    mayus[n] = 0;
++    for (const char *parte : interfaz)
++        if (strstr(mayus, parte))
++            return true;
++    return false;
++}
++#endif
++
+ bool CTxdStore::LoadTxd(int32 index, const char *pFilename)
+ {
+     char path[260];  // #4452: Windows' MAX_PATH as a literal (Android's LoadTxd is empty)
+@@ -154,7 +181,16 @@ bool CTxdStore::LoadTxd(int32 index, const char *pFilename)
+         pStream = RwStreamOpen(rwSTREAMFILENAME, rwSTREAMREAD, path);
+     } while (pStream == NULL);
+ 
++#ifdef __ANDROID__
++    bool nitida = ResaTxdDeInterfaz(pFilename);
++    if (nitida)
++        resa_texturas_nitidas++;
++    bool bResult = LoadTxd(index, pStream);
++    if (nitida)
++        resa_texturas_nitidas--;
++#else
+     bool bResult = LoadTxd(index, pStream);
++#endif
+ 
+     RwStreamClose(pStream, NULL);
+ 
