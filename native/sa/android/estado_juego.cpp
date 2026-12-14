@@ -107,12 +107,22 @@ extern "C" int resa_clase_arma()
 static volatile float gFps;
 
 extern "C" int resa_camara_raton();
+extern "C" void resa_pad_fisico(int *start, int *b, int *derecho);
+extern "C" unsigned int SDL_GetTicks(void);
 void CleoAudioFotograma();
 
 extern "C" void resa_fotograma()
 {
     // la camara tactil como raton (MandoTactil.java la cambia a stick mientras se fija un objetivo)
-    CCamera::m_bUseMouse3rdPerson = resa_camara_raton() != 0;
+    // y como stick mientras el stick derecho de un mando fisico mueve la camara (con la camara de raton el juego no lo
+    // lee: issue #28), hasta un segundo despues de soltarlo
+    int start, botonB, derecho;
+    resa_pad_fisico(&start, &botonB, &derecho);
+    static unsigned int derechoHasta;
+    unsigned int ahoraMs = SDL_GetTicks();
+    if (derecho)
+        derechoHasta = ahoraMs + 1000;
+    CCamera::m_bUseMouse3rdPerson = resa_camara_raton() != 0 && ahoraMs >= derechoHasta;
     // el audio de los scripts CLEO sigue a lo suyo y se pausa con el juego
     CleoAudioFotograma();
     static long long inicio, ultimoLog;

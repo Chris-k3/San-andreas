@@ -116,3 +116,22 @@ extern "C" JNIEXPORT jfloat JNICALL Java_org_resa_evolved_MandoTactil_nativeFps(
 {
     return resa_fps();
 }
+
+extern "C" unsigned int resa_pad_fisico_ultimo();
+
+// ms desde lo ultimo que hizo un mando fisico (MandoTactil.java esconde los botones mientras se juega con el); -1 si nunca
+extern "C" JNIEXPORT jint JNICALL Java_org_resa_evolved_MandoTactil_nativePadHace(JNIEnv*, jclass)
+{
+    unsigned int ultimo = resa_pad_fisico_ultimo();
+    if (!mando || ultimo == 0)
+        return -1;
+    return (jint)(SDL_GetTicks() - ultimo);
+}
+
+extern "C" void resa_hud_derecha(float f);
+
+// el bloque del HUD de arriba a la derecha hacia el borde (hud.cpp), 0..1
+extern "C" JNIEXPORT void JNICALL Java_org_resa_evolved_MandoTactil_nativeHud(JNIEnv*, jclass, jfloat derecha)
+{
+    resa_hud_derecha(derecha);
+}

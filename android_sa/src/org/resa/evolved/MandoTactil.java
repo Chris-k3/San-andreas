@@ -240,6 +240,13 @@ final class MandoTactil extends View {
     private boolean mostrarFps;
     // la camara: tactil (como raton) o como stick; apuntar fijando objetivo (stick) o libre (mira, raton)
     private boolean camaraTactil, apuntadoFijo, invertirY;
+    // con un mando fisico (Bluetooth o USB) en las manos, los botones no se pintan hasta que se toque la pantalla
+    private boolean ocultarConMando, ocultos;
+    private long ultimoToqueMs;
+    static native int nativePadHace();
+    // el bloque del HUD de arriba a la derecha (reloj, arma, dinero, vida) hacia el borde, 0..1 (issue #41)
+    private float hudDerecha;
+    static native void nativeHud(float derecha);  // ms desde lo ultimo que hizo un mando fisico; -1 si nunca
     private float restoX, restoY;
     private float fps;
     private long ultimoFps;
@@ -260,6 +267,8 @@ final class MandoTactil extends View {
         apuntadoFijo = ajustes.getBoolean("apuntado_fijo", true);
         // la camara en vertical al reves; la opcion "Invertir vista" del juego va en cada partida guardada, esta la suma
         invertirY = ajustes.getBoolean("invertir_y", false);
+        ocultarConMando = ajustes.getBoolean("ocultar_con_mando", true);
+        hudDerecha = ajustes.getFloat("hud_derecha", 0f);
         cargarExtras();
         texto.setColor(Color.WHITE);
         texto.setTextAlign(Paint.Align.CENTER);
@@ -426,6 +435,13 @@ final class MandoTactil extends View {
 
     private void cambiar(String nombre) {
         if (nombre == null ? disposicion == null : nombre.equals(disposicion)) return;
+        // el dedo que mueve a CJ (y el de la camara) sigue al cambiar de disposicion por el arma: antes CJ se paraba al
+        // cambiar de arma hasta volver a tocar el stick (issue #38)
+        Control stickViejo = null;
+        if (nombre != null && disposicion != null && !editando)
+            for (Control c : controles)
+                if ((c.tipo == STICK || c.tipo == STICK_DINAMICO) && c.puntero >= 0) { stickViejo = c; break; }
+        int camaraVieja = nombre != null && !editando ? punteroCamara : -1;
         soltarTodo();
         if (nombre == null && editando) salirEditor();
         disposicion = nombre;
@@ -440,6 +456,17 @@ final class MandoTactil extends View {
             controles = new ArrayList<>();
         }
         colocar();
+        if (stickViejo != null)
+            for (Control c : controles)
+                if (c.tipo == STICK || c.tipo == STICK_DINAMICO) {
+                    c.puntero = stickViejo.puntero;
+                    c.origenX = stickViejo.origenX;
+                    c.origenY = stickViejo.origenY;
+                    c.dedoX = stickViejo.dedoX;
+                    c.dedoY = stickViejo.dedoY;
+                    break;
+                }
+        punteroCamara = camaraVieja;
         invalidate();
     }
 
@@ -457,6 +484,8 @@ final class MandoTactil extends View {
     @Override public boolean onTouchEvent(MotionEvent ev) {
         if (manifiesto == null) return false;
         int accion = ev.getActionMasked();
+        ultimoToqueMs = System.currentTimeMillis();
+        if (ocultos) { ocultos = false; invalidate(); }
         if (editando) {
             editar(ev, accion);
             invalidate();
@@ -979,6 +1008,10 @@ final class MandoTactil extends View {
             String nombre = contexto > 0 && contexto < DISPOSICIONES.length ? DISPOSICIONES[contexto] : null;
             // con arma, la disposicion depende de su clase (el boton de ataque)
             cambiar("combat".equals(nombre) ? nombre + "#" + clase : nombre);
+            int hace = -1;
+            try { nativeHud(hudDerecha); hace = nativePadHace(); } catch (UnsatisfiedLinkError e) { /* libmain.so aun no */ }
+            boolean ocultar = ocultarConMando && !editando && hace >= 0 && ahora - hace > ultimoToqueMs;
+            if (ocultar != ocultos) { ocultos = ocultar; invalidate(); }
         }
         Arrays.fill(ejes, 0);
         int botones = 0, apagar = 0, dx = 0, dy = 0;
@@ -1069,7 +1102,7 @@ final class MandoTactil extends View {
     @Override protected void onDraw(Canvas lienzo) {
         long ahora = System.currentTimeMillis();
         if (editando) lienzo.drawColor(0x99000000);
-        for (Control c : controles) {
+        for (Control c : ocultos ? java.util.Collections.<Control>emptyList() : controles) {
             boolean activo = c.puntero >= 0 || c.hastaMs > ahora || (c.extra == null && c.extraActivo);
             if (c.tipo == CAMARA) {
                 // zona invisible; en el editor se ve su marco
@@ -1371,7 +1404,7 @@ final class MandoTactil extends View {
         List<Pildora> botones = new ArrayList<>();
         int filas;
         if (elegido == null) {
-            filas = 3;
+            filas = 4;
             botones.add(new Pildora(Textos.t(Textos.VIBRACION) + ": " + Textos.t(vibrar ? Textos.SI : Textos.NO),
                 vibrar, () -> vibrar = !vibrar));
             botones.add(new Pildora(Textos.t(Textos.FPS) + ": " + Textos.t(mostrarFps ? Textos.SI : Textos.NO),
@@ -1382,6 +1415,11 @@ final class MandoTactil extends View {
                 () -> { apuntadoFijo = !apuntadoFijo; ajustes.edit().putBoolean("apuntado_fijo", apuntadoFijo).apply(); }));
             botones.add(new Pildora(String.format(Textos.t(Textos.INVERTIR_Y), Textos.t(invertirY ? Textos.SI : Textos.NO)),
                 invertirY, () -> { invertirY = !invertirY; ajustes.edit().putBoolean("invertir_y", invertirY).apply(); }));
+            botones.add(new Pildora(String.format(Textos.t(Textos.OCULTAR_CON_MANDO),
+                Textos.t(ocultarConMando ? Textos.SI : Textos.NO)), ocultarConMando, () -> {
+                ocultarConMando = !ocultarConMando;
+                ajustes.edit().putBoolean("ocultar_con_mando", ocultarConMando).apply();
+            }));
             int resolucion = ajustes.getInt("resolucion", 100), limite = ajustes.getInt("limite", 60);
             botones.add(new Pildora(String.format(Textos.t(Textos.RESOLUCION), resolucion), false, () -> {
                 int[] pasos = {100, 85, 75, 67, 50};
@@ -1445,6 +1483,12 @@ final class MandoTactil extends View {
                 porcentaje(opacidad), f -> opacidad = 0.2f + f * 0.8f);
             filaDeslizador(lienzo, l + 16 * e, y + 68 * e, dentro, Textos.t(Textos.CAMARA), (sensibilidad - 0.4f) / 2.6f,
                 porcentaje(sensibilidad), f -> sensibilidad = 0.4f + f * 2.6f);
+            filaDeslizador(lienzo, l + 16 * e, y + 102 * e, dentro, Textos.t(Textos.HUD_DERECHA), hudDerecha,
+                Math.round(hudDerecha * 100) + "%", f -> {
+                    hudDerecha = f;
+                    ajustes.edit().putFloat("hud_derecha", f).apply();
+                    try { nativeHud(f); } catch (UnsatisfiedLinkError err) { /* libmain.so aun no */ }
+                });
         } else {
             Control c = elegido;
             filaDeslizador(lienzo, l + 16 * e, y, dentro, Textos.t(Textos.TAMANO), (c.ajusteEscala - 0.5f) / 1.5f,

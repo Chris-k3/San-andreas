@@ -27,6 +27,38 @@ index a2fec1d..5533d70 100644
  #error "The Linux port builds for i386 (-m32), x86-64 or aarch64 (GTASA_PORT_ARCH); the macOS port for x86-64 or arm64"
  #endif
  #if defined(__BYTE_ORDER__) && __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
+diff --git a/port/linux/platform/cdstream_linux.cpp b/port/linux/platform/cdstream_linux.cpp
+index 0fdefc7..ac8f1b5 100644
+--- a/port/linux/platform/cdstream_linux.cpp
++++ b/port/linux/platform/cdstream_linux.cpp
+@@ -137,6 +137,12 @@ void CdStreamShutdown()
+     channels = NULL;
+ }
+ 
++#ifdef __ANDROID__
++// reSA Android Evolved: el modloader (native/sa/android/modloader.cpp): el player.img con la ropa de los mods, y los
++// paquetes de sonido de audio/SFX que traiga un mod
++extern "C" const char *resa_modloader_sustituto(const char *ruta);
++#endif
++
+ int CdStreamOpen(const char *pFilename, bool)
+ {
+     int i;
+@@ -145,7 +151,13 @@ int CdStreamOpen(const char *pFilename, bool)
+             break;
+     if (i == MAX_CDIMAGES)
+         return 0;
+-    imageFiles[i] = open(ResolvePath(pFilename).c_str(), O_RDONLY);
++    std::string ruta = ResolvePath(pFilename);
++#ifdef __ANDROID__
++    const char *sustituto = resa_modloader_sustituto(ruta.c_str());
++    if (sustituto)
++        ruta = sustituto;
++#endif
++    imageFiles[i] = open(ruta.c_str(), O_RDONLY);
+     if (imageFiles[i] < 0)
+         return 0;
+     strncpy(gCdImageNames[i], pFilename, sizeof(gCdImageNames[i]) - 1);
 diff --git a/port/linux/platform/diagnostics.cpp b/port/linux/platform/diagnostics.cpp
 index b53d082..8b6caf6 100644
 --- a/port/linux/platform/diagnostics.cpp
@@ -129,10 +161,39 @@ index 56e8818..dbac34a 100644
                  }
                  if (rateTrace)
 diff --git a/port/linux/platform/win32.cpp b/port/linux/platform/win32.cpp
-index 0791b9d..352f952 100644
+index 0791b9d..c7aaf03 100644
 --- a/port/linux/platform/win32.cpp
 +++ b/port/linux/platform/win32.cpp
-@@ -848,7 +848,7 @@ static ssize_t TextRead(void *cookie, char *buffer, size_t size)
+@@ -22,6 +22,11 @@
+ #include <unistd.h>
+ #include <vector>
+ 
++#ifdef __ANDROID__
++// reSA Android Evolved: el modloader (native/sa/android/modloader.cpp) da el archivo de un mod que sustituye a ese
++extern "C" const char *resa_modloader_sustituto(const char *ruta);
++#endif
++
+ // the compat header's renames of the CRT's file calls are what this file implements
+ #undef fopen
+ #undef chdir
+@@ -402,7 +407,15 @@ HANDLE WINAPI CreateFileA(LPCSTR name, DWORD access, DWORD, LPSECURITY_ATTRIBUTE
+     int flags = (access & GENERIC_WRITE) ? ((access & GENERIC_READ) ? O_RDWR : O_WRONLY) : O_RDONLY;
+     if (disposition == CREATE_ALWAYS)
+         flags |= O_CREAT | O_TRUNC;
+-    int fd = open(ResolvePath(name).c_str(), flags, 0644);
++    std::string ruta = ResolvePath(name);
++#ifdef __ANDROID__
++    if (!(access & GENERIC_WRITE)) {
++        const char *sustituto = resa_modloader_sustituto(ruta.c_str());
++        if (sustituto)
++            ruta = sustituto;
++    }
++#endif
++    int fd = open(ruta.c_str(), flags, 0644);
+     if (fd < 0) {
+         int error = errno;
+         if (getenv("GTASA_PORT_TRACE"))
+@@ -848,7 +861,7 @@ static ssize_t TextRead(void *cookie, char *buffer, size_t size)
      return (ssize_t)out;
  }
  
@@ -141,7 +202,7 @@ index 0791b9d..352f952 100644
  // macOS has BSD's funopen where glibc has fopencookie (docs/macos-port.md#platform-layer)
  static int TextReadBSD(void *cookie, char *buffer, int size)
  {
-@@ -881,16 +881,45 @@ static int TextClose(void *cookie)
+@@ -881,16 +894,45 @@ static int TextClose(void *cookie)
      return result;
  }
  
@@ -189,7 +250,7 @@ index 0791b9d..352f952 100644
  #else
      cookie_io_functions_t functions = {TextRead, NULL, TextSeek, TextClose};
 diff --git a/port/linux/platform/window_sdl2.cpp b/port/linux/platform/window_sdl2.cpp
-index e7d288f..9ea59c2 100644
+index e7d288f..8038f51 100644
 --- a/port/linux/platform/window_sdl2.cpp
 +++ b/port/linux/platform/window_sdl2.cpp
 @@ -414,6 +414,11 @@ const char *NotAGameController(int index)
@@ -269,23 +330,25 @@ index e7d288f..9ea59c2 100644
      return (int)pads.size();
  }
  
-@@ -1236,7 +1279,40 @@ bool PortPadGetInfo(int index, PortPadInfo *info)
+@@ -1236,7 +1279,93 @@ bool PortPadGetInfo(int index, PortPadInfo *info)
      return true;
  }
  
 +#ifdef __ANDROID__
 +static bool LeerPad(int index, PortPadState *state);
++static void ResaLeerFisico();
 +
 +// reSA: el pad 0 es el mando tactil (PortPadEnumerate lo pone el primero), y a el se suman los demas mandos: un mando
 +// fisico (Bluetooth o USB) juega a la vez que la pantalla, sea cual sea el orden en que Android los anuncie. Los botones
 +// se suman; de cada eje, el mas empujado, si pasa de un margen (un dispositivo que no es mando de verdad, como un
 +// control remoto, no mueve a CJ con su ruido)
- bool PortPadGetState(int index, PortPadState *state)
++bool PortPadGetState(int index, PortPadState *state)
 +{
 +    if (!LeerPad(index, state))
 +        return false;
 +    if (index != 0)
 +        return true;
++    ResaLeerFisico();
 +    for (int k = 1; k < (int)pads.size(); k++) {
 +        PortPadState otro;
 +        if (!pads[k].controller || !LeerPad(k, &otro))
@@ -303,15 +366,107 @@ index e7d288f..9ea59c2 100644
 +    return true;
 +}
 +
++// reSA: lo que hace a la vez el mando fisico (no el tactil, el pad 0): Start y B (para el menu: Pad.cpp), si mueve el
++// stick derecho (la camara deja de ser raton: estado_juego.cpp) y cuando se toco por ultima vez (MandoTactil.java
++// esconde los botones mientras se juega con el)
++static int resaFisicoStart, resaFisicoB, resaFisicoDerecho;
++static unsigned int resaFisicoUltimo;
++
++extern "C" void resa_pad_fisico(int *start, int *b, int *derecho)
++{
++    *start = resaFisicoStart;
++    *b = resaFisicoB;
++    *derecho = resaFisicoDerecho;
++}
++
++extern "C" unsigned int resa_pad_fisico_ultimo()
++{
++    return resaFisicoUltimo;
++}
++
++static void ResaLeerFisico()
++{
++    int start = 0, b = 0, derecho = 0, algo = 0;
++    for (int k = 1; k < (int)pads.size(); k++) {
++        SDL_GameController *c = pads[k].controller;
++        if (!c || !SDL_JoystickGetAttached(pads[k].joystick))
++            continue;
++        // los lectores de huella de algunos Xiaomi se anuncian como mando ("uinput-fpc", "uinput-silead"): no cuentan
++        const char *nombre = SDL_JoystickName(pads[k].joystick);
++        if (nombre && strncmp(nombre, "uinput-", 7) == 0)
++            continue;
++        start |= SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_START);
++        b |= SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_B);
++        int rx = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_RIGHTX);
++        int ry = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_RIGHTY);
++        int lx = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX);
++        int ly = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY);
++        if (rx > 8000 || rx < -8000 || ry > 8000 || ry < -8000)
++            derecho = 1;
++        if (derecho || lx > 8000 || lx < -8000 || ly > 8000 || ly < -8000 ||
++            SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > TRIGGER_PRESSED ||
++            SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > TRIGGER_PRESSED)
++            algo = 1;
++        for (int i = 0; i < SDL_CONTROLLER_BUTTON_MAX && !algo; i++)
++            algo = SDL_GameControllerGetButton(c, (SDL_GameControllerButton)i);
++    }
++    resaFisicoStart = start;
++    resaFisicoB = b;
++    resaFisicoDerecho = derecho;
++    if (algo)
++        resaFisicoUltimo = SDL_GetTicks();
++}
++
 +static bool LeerPad(int index, PortPadState *state)
 +#else
-+bool PortPadGetState(int index, PortPadState *state)
+ bool PortPadGetState(int index, PortPadState *state)
 +#endif
  {
      memset(state, 0, sizeof(*state));
      state->pov = 0xffffffffu;
+diff --git a/port/linux/renderer/RWMBR/SDK/rq/RQBuffer.cpp b/port/linux/renderer/RWMBR/SDK/rq/RQBuffer.cpp
+index 575c3dd..55456a7 100644
+--- a/port/linux/renderer/RWMBR/SDK/rq/RQBuffer.cpp
++++ b/port/linux/renderer/RWMBR/SDK/rq/RQBuffer.cpp
+@@ -1,5 +1,6 @@
+ #include "RQBuffer.h"
+ #include "RenderQueue.h"
++#include <stdio.h>
+ 
+ RQVertexBuffer *RQVertexBuffer::curBuffer;
+ RQVertexState *RQVertexState::curState;
+@@ -9,6 +10,14 @@ bool bufferChanged = true;
+ 
+ void RQVertexBuffer::Update(const void *data, unsigned int size)
+ {
++#ifdef __ANDROID__
++    // reSA: data bigger than the whole queue would be written past it: the buffer stays empty instead
++    if (size + 1024 > (unsigned int)(renderQueue->queueEnd - renderQueue->queueStart))
++    {
++        fprintf(stderr, "rq: %u bytes no caben en la cola de dibujo: el modelo no se sube\n", size);
++        size = 0;
++    }
++#endif
+     Set(this);
+     renderQueue->PrepareFor(size + 64);
+     renderQueue->QueueCommand(rqVertexBufferUpdate);
+@@ -89,6 +98,14 @@ void RQIndexBuffer::Update(const void *data, unsigned int size)
+     // the rounding comes first: line 109 against Set's 111 (armv7 schedules it after the call)
+     if (size & 3)
+         size = (size + 3) & ~3;
++#ifdef __ANDROID__
++    // reSA: data bigger than the whole queue would be written past it: the buffer stays empty instead
++    if (size + 1024 > (unsigned int)(renderQueue->queueEnd - renderQueue->queueStart))
++    {
++        fprintf(stderr, "rq: %u bytes no caben en la cola de dibujo: el modelo no se sube\n", size);
++        size = 0;
++    }
++#endif
+     Set(this);
+     renderQueue->PrepareFor(size + 64);
+     renderQueue->QueueCommand(rqIndexBufferUpdate);
 diff --git a/port/linux/renderer/RWMBR/SDK/rq/RenderQueue.cpp b/port/linux/renderer/RWMBR/SDK/rq/RenderQueue.cpp
-index 00da9a8..9e44327 100644
+index 00da9a8..4af1f27 100644
 --- a/port/linux/renderer/RWMBR/SDK/rq/RenderQueue.cpp
 +++ b/port/linux/renderer/RWMBR/SDK/rq/RenderQueue.cpp
 @@ -12,6 +12,7 @@
@@ -322,7 +477,22 @@ index 00da9a8..9e44327 100644
  
  // PC: the commands are the selected backend's (RQBackend.h, #4685), but for rqFree and rqCopy, this file's
  void RQ_Command_rqFree(char *&qData);
-@@ -198,7 +199,7 @@ void RenderQueue::Finish()
+@@ -88,8 +89,14 @@ RenderQueue::RenderQueue()
+ {
+     commandMutex = OS_MutexCreate("RenderCommand");
+     // 512 KB of commands on low-spec devices, else 1 MB
++#ifdef __ANDROID__
++    // reSA: 8 MB; a model of a mod (an HD bike) with more vertices than the queue held wrote past it (issue #42)
++    queueStart = (char *)malloc(0x800000);
++    queueEnd = queueStart + 0x800000;
++#else
+     queueStart = (char *)malloc(IsLowSpecDevice() ? 0x80000 : 0x100000);
+     queueEnd = queueStart + (IsLowSpecDevice() ? 0x80000 : 0x100000);
++#endif
+     renderPointer = queueStart;
+     mainPointer = queueStart;
+     mainWorkPointer = queueStart;
+@@ -198,7 +205,7 @@ void RenderQueue::Finish()
  // kill, each stored before the main thread's PortRenderQueueWake
  static bool GraphicsThreadHasWork()
  {
@@ -331,7 +501,7 @@ index 00da9a8..9e44327 100644
             __atomic_load_n(&renderQueue->flushQueue, __ATOMIC_SEQ_CST) ||
             __atomic_load_n(&renderQueue->finishQueue, __ATOMIC_SEQ_CST) ||
             __atomic_load_n(&renderQueue->renderPointer, __ATOMIC_SEQ_CST) <
-@@ -214,9 +215,11 @@ unsigned int GraphicsThread(void *data)
+@@ -214,9 +221,11 @@ unsigned int GraphicsThread(void *data)
          if (IsAndroidPaused)
          {
              OS_ThreadUnmakeCurrent();
@@ -473,6 +643,117 @@ index 0fd9de2..3e24a53 100644
  
  // The game's mobile quality setting (Android's Visuals, 0 to 3). PC has none: 0, so the driver takes none of its
  // mobile-only effects (docs/linux-port.md#what-not-to-take-from-android, the quality gates)
+diff --git a/src/Game/Audio/AEPCBankLoader.cpp b/src/Game/Audio/AEPCBankLoader.cpp
+index 1fba980..3da2e50 100644
+--- a/src/Game/Audio/AEPCBankLoader.cpp
++++ b/src/Game/Audio/AEPCBankLoader.cpp
+@@ -7,6 +7,7 @@
+ // docs/symptoms/2026-11-22-0700-*). The class names are Android's, as PC's aren't known: the PC units have no code, and
+ // the exe names no loader class.
+ #include <string.h>
++#include <stdio.h>
+ 
+ #include "AEMP3BankLoader.h"
+ #include "AEAudioUtility.h"
+@@ -157,6 +158,23 @@ char *CAEBankLoader::GetBankSlotBuffer(UInt16 BankSlotID, UInt32 *pNumBytes)
+     return m_pBankSlotData[BankSlotID].SRAMAddress + field_1c;
+ }
+ 
++#ifdef __ANDROID__
++// reSA: a bank or sound bigger than its slot (SFX files of another version, or a header read wrong) wrote past
++// the audio memory (SIGSEGV in memcpy, issue #37); it is cut to the slot, and said once
++static UInt32 ResaCabeEnRanura(UInt32 NumBytes, const tBankSlot *pSlot)
++{
++    if (pSlot && NumBytes > pSlot->NumBytes)
++    {
++        static int avisos;
++        if (avisos++ < 5)
++            fprintf(stderr, "audio: un banco de %u bytes no cabe en su ranura de %u: se corta\n", NumBytes,
++                    pSlot->NumBytes);
++        return pSlot->NumBytes;
++    }
++    return NumBytes;
++}
++#endif
++
+ void CAEBankLoader::readAudioStreams()
+ {
+     // A fix of PC's own race (#4677, GTA_FIXES: docs/decompiling.md): the requests share one CD stream channel, and PC
+@@ -180,7 +198,12 @@ void CAEBankLoader::readAudioStreams()
+         case BANK_REQUEST_READING_SOUND:
+             if (ChannelStatus == 0 && pRequest->Sound != -1)
+             {
++#ifdef __ANDROID__
++                memcpy(pRequest->pBankSlot->SRAMAddress + field_1c, pRequest->pData,
++                       ResaCabeEnRanura(pRequest->NumBytes, pRequest->pBankSlot));
++#else
+                 memcpy(pRequest->pBankSlot->SRAMAddress + field_1c, pRequest->pData, pRequest->NumBytes);
++#endif
+                 m_pBankSlotData[pRequest->BankSlot].Bank = pRequest->Bank;
+                 m_pBankSlotData[pRequest->BankSlot].Sounds[pRequest->Sound].BankOffset = 0;
+                 m_pBankSlotData[pRequest->BankSlot].Sounds[(pRequest->Sound + 1) % SFX_BANK_MAX_SOUNDS].BankOffset =
+@@ -202,8 +225,13 @@ void CAEBankLoader::readAudioStreams()
+             {
+                 if (pRequest->Sound == -1)
+                 {
++#ifdef __ANDROID__
++                    memcpy(pRequest->pBankSlot->SRAMAddress + field_1c, pRequest->pData + sizeof(tBankHeader),
++                           ResaCabeEnRanura(pRequest->NumBytes, pRequest->pBankSlot));
++#else
+                     memcpy(pRequest->pBankSlot->SRAMAddress + field_1c, pRequest->pData + sizeof(tBankHeader),
+                            pRequest->NumBytes);
++#endif
+                     memcpy(m_pBankSlotData[pRequest->BankSlot].Sounds, ((tBankHeader *)pRequest->pData)->Sounds,
+                            sizeof(tSound) * SFX_BANK_MAX_SOUNDS);
+                     m_pBankSlotData[pRequest->BankSlot].Bank = pRequest->Bank;
+diff --git a/src/Game/Audio/AEVehicleAudioEntity.cpp b/src/Game/Audio/AEVehicleAudioEntity.cpp
+index 839300e..5cc5248 100644
+--- a/src/Game/Audio/AEVehicleAudioEntity.cpp
++++ b/src/Game/Audio/AEVehicleAudioEntity.cpp
+@@ -1856,7 +1856,11 @@ void CAEVehicleAudioEntity::ProcessVehicle(CPhysical *pObject)
+         VehicleParams.pTransmission = &pHandlingData->Transmission;
+     else
+         VehicleParams.pTransmission = NULL;
++#ifdef __ANDROID__
++    VehicleParams.nModelIndexMinusOffset = ResaVehiculoBase(pObject->GetModelIndex()) - 400;
++#else
+     VehicleParams.nModelIndexMinusOffset = pObject->GetModelIndex() - 400;
++#endif
+ 
+     if (VehicleParams.pVehicle->GetStatus() == STATUS_SIMPLE)
+     {
+@@ -3669,6 +3673,9 @@ void CAEVehicleAudioEntity::JustWreckedVehicle()
+ 
+ tVehicleAudioSettings CAEVehicleAudioEntity::GetVehicleAudioSettings(Int16 ModelId)
+ {
++#ifdef __ANDROID__
++    ModelId = (Int16)ResaVehiculoBase(ModelId);
++#endif
+     return gVehicleAudioSettings[ModelId - 400];
+ }
+ 
+diff --git a/src/Game/Control/record.cpp b/src/Game/Control/record.cpp
+index 6aceced..e9ca925 100644
+--- a/src/Game/Control/record.cpp
++++ b/src/Game/Control/record.cpp
+@@ -570,6 +570,17 @@ Int32 CVehicleRecording::RegisterRecordingFile(const char *pFilename)
+         sscanf(pFilename, "CARREC%d", &FileNameNo);
+     }
+ 
++#ifdef __ANDROID__
++    // reSA: la misma grabacion en el .img del modloader y en carrec.img: la misma ficha (el original anadia otra)
++    {
++        for (Int32 C = 0; C < NumPlayBackFiles; C++)
++            if (StreamingArray[C].FileNameNumber == FileNameNo)
++                return C;
++        Int32 capacidad = (Int32)(sizeof(StreamingArray) / sizeof(StreamingArray[0]));
++        if (NumPlayBackFiles >= capacidad)
++            return capacidad - 1;
++    }
++#endif
+     StreamingArray[NumPlayBackFiles].FileNameNumber = FileNameNo;
+     StreamingArray[NumPlayBackFiles++].pRecordingData = NULL;
+     return NumPlayBackFiles - 1;
 diff --git a/src/Game/Control/script.cpp b/src/Game/Control/script.cpp
 index 645937e..c8ccaa2 100644
 --- a/src/Game/Control/script.cpp
@@ -542,6 +823,173 @@ index 645937e..c8ccaa2 100644
      CommandsExecuted = 0;
      ScriptsUpdated = 0;
      {
+diff --git a/src/Game/Control/script11.cpp b/src/Game/Control/script11.cpp
+index 0dbfd78..f597b46 100644
+--- a/src/Game/Control/script11.cpp
++++ b/src/Game/Control/script11.cpp
+@@ -356,6 +356,18 @@ void CStreamedScripts::ReInitialise()
+ // lea esi, [ecx + eax + 8] where cl has [eax + ecx + 8]: a base and index the copy protection turned round
+ int32 CStreamedScripts::RegisterScript(const char *pName)
+ {
++#ifdef __ANDROID__
++    // reSA: el modloader registra antes un .img con scripts del mismo nombre que los de script.img; el original anadia
++    // otra ficha por cada uno y escribia fuera de ScriptStructures (82). El mismo nombre, la misma ficha
++    {
++        int32 existente = FindStreamedScriptQuiet(pName);
++        if (existente >= 0)
++            return existente;
++        int32 capacidad = (int32)(sizeof(ScriptStructures) / sizeof(ScriptStructures[0]));
++        if (NumberOfStreamedScripts >= capacidad)
++            return capacidad - 1;
++    }
++#endif
+     strcpy(ScriptStructures[NumberOfStreamedScripts].Filename, pName);
+     NumberOfStreamedScripts++;
+     return NumberOfStreamedScripts - 1;
+diff --git a/src/Game/Control/script5.cpp b/src/Game/Control/script5.cpp
+index 320fe79..a36326b 100644
+--- a/src/Game/Control/script5.cpp
++++ b/src/Game/Control/script5.cpp
+@@ -1265,6 +1265,19 @@ void CRunningScript::LocateCharCarCommand(Int32 CurrCommand)
+     pFirstPed = CPools::GetPedPool().GetAt(ScriptParams[0]);
+     pTargetVehicle = CPools::GetVehiclePool().GetAt(ScriptParams[1]);
+ 
++#ifdef __ANDROID__
++    // reSA: un peaton o un coche que ya no existe (handle viejo): el original se caia; aqui la comprobacion da falso
++    if (!pFirstPed || !pTargetVehicle)
++    {
++        static int avisos;
++        if (avisos++ < 20)
++            fprintf(stderr, "script %s: orden %d con peaton %d (%s) y coche %d (%s)\n", ScriptName, CurrCommand,
++                    ScriptParams[0], pFirstPed ? "ok" : "no existe", ScriptParams[1], pTargetVehicle ? "ok" : "no existe");
++        UpdateCompareFlag(false);
++        return;
++    }
++#endif
++
+     if (pFirstPed->m_nPedFlags.bInVehicle && pFirstPed->m_pMyVehicle)
+         FirstCharPos = pFirstPed->m_pMyVehicle->GetPosition();
+     else
+diff --git a/src/Game/Core/FileLoader_overlay.cpp b/src/Game/Core/FileLoader_overlay.cpp
+index 0e14515..c8b420c 100644
+--- a/src/Game/Core/FileLoader_overlay.cpp
++++ b/src/Game/Core/FileLoader_overlay.cpp
+@@ -1647,7 +1647,12 @@ int32 CFileLoader::LoadVehicleObject(const char *pLine)
+         pModel->SetVehicleClass(VEHICLE_TYPE_TRAILER);
+     }
+ 
++#ifdef __ANDROID__
++    // reSA: un handling que no esta, o que no vale para su tipo, se cambia por el de su coche padre
++    ResaVehiculoNuevo(vehicleId, pModel, handlingString);
++#else
+     pModel->SetHandlingId(mod_HandlingManager.GetHandlingId(handlingString));
++#endif
+     pModel->SetWheelUpgradeClass(wheelClass);
+ 
+     // the vehicle lists are carctrl.h's CARRATING_* in this order (CARRATING_NORMAL to CARRATING_BICYCLE), written as
+diff --git a/src/Game/Core/Init_overlay.cpp b/src/Game/Core/Init_overlay.cpp
+index aa00225..186ef95 100644
+--- a/src/Game/Core/Init_overlay.cpp
++++ b/src/Game/Core/Init_overlay.cpp
+@@ -938,8 +938,22 @@ void cHandlingDataMgr::LoadHandlingData()
+                 switch (count)
+                 {
+                 case 1:
++#ifdef __ANDROID__
++                    // reSA: una moto que no esta entre las del juego (o un nombre desconocido) va a una ficha de
++                    // sobra en lugar de escribir fuera de la tabla
++                    veh = ResaHandlingId(token, false);
++                    if (veh < VT_BIKE || veh > VT_FREEWAY)
++                    {
++                        static tBikeHandlingData sobra;
++                        pBikeHand = &sobra;
++                        veh = VT_BIKE;
++                    }
++                    else
++                        pBikeHand = &m_aBikeHandlingData[veh - VT_BIKE];
++#else
+                     veh = FindExactWord(token, (char *)VehicleNames, MAX_KEYWORD_LENGTH, VT_MAX);
+                     pBikeHand = &m_aBikeHandlingData[veh - VT_BIKE];
++#endif
+                     pBikeHand->nVehicleID = (tVehicleType)veh;
+                     break;
+                 case 2:
+@@ -1005,8 +1019,20 @@ void cHandlingDataMgr::LoadHandlingData()
+                 switch (count)
+                 {
+                 case 1:
++#ifdef __ANDROID__
++                    veh = ResaHandlingId(token, false);
++                    if (veh < VT_SEAPLANE || veh > VT_RCRAIDER)
++                    {
++                        static tFlyingHandlingData sobra;
++                        pFlyingHand = &sobra;
++                        veh = VT_SEAPLANE;
++                    }
++                    else
++                        pFlyingHand = &m_aFlyingHandlingData[veh - VT_SEAPLANE];
++#else
+                     veh = FindExactWord(token, (char *)VehicleNames, MAX_KEYWORD_LENGTH, VT_MAX);
+                     pFlyingHand = &m_aFlyingHandlingData[veh - VT_SEAPLANE];
++#endif
+                     pFlyingHand->nVehicleID = (tVehicleType)veh;
+                     break;
+                 case 2:
+@@ -1089,8 +1115,20 @@ void cHandlingDataMgr::LoadHandlingData()
+                 switch (count)
+                 {
+                 case 1:
++#ifdef __ANDROID__
++                    veh = ResaHandlingId(token, false);
++                    if (veh < VT_PREDATOR || veh > VT_SEAPLANE)
++                    {
++                        static tBoatHandlingData sobra;
++                        pBoatHand = &sobra;
++                        veh = VT_PREDATOR;
++                    }
++                    else
++                        pBoatHand = GetBoatPointer(veh);
++#else
+                     veh = FindExactWord(token, (char *)VehicleNames, MAX_KEYWORD_LENGTH, VT_MAX);
+                     pBoatHand = GetBoatPointer(veh);
++#endif
+                     pBoatHand->nVehicleID = (tVehicleType)veh;
+                     break;
+                 case 2:
+@@ -1307,8 +1345,21 @@ void cHandlingDataMgr::LoadHandlingData()
+                 switch (count)
+                 {
+                 case 0:
++#ifdef __ANDROID__
++                    // reSA: un coche con nombre nuevo toma el siguiente id libre; sin sitio, a una ficha de sobra
++                    veh = ResaHandlingId(token, true);
++                    if (veh < 0)
++                    {
++                        static tHandlingData sobra;
++                        pHand = &sobra;
++                        veh = VT_LANDSTAL;
++                    }
++                    else
++                        pHand = &m_aHandlingData[veh];
++#else
+                     veh = FindExactWord(token, (char *)VehicleNames, MAX_KEYWORD_LENGTH, VT_MAX);
+                     pHand = &m_aHandlingData[veh];
++#endif
+                     pHand->nVehicleID = (tVehicleType)veh;
+                     break;
+                 case 1:
+@@ -2233,6 +2284,11 @@ void CStreaming::ReadIniFile()
+     }
+ 
+     CFileMgr::CloseFile(fid);
++#ifdef __ANDROID__
++    // reSA: los mods HD (coches, ropa, mapas) necesitan mas memoria de streaming que los 50 MB de stream.ini
++    if (ms_memoryAvailable < 192u * 1024 * 1024)
++        ms_memoryAvailable = 192u * 1024 * 1024;
++#endif
+ }
+ 
+ // WeaponModelInfo.h here, ahead of the CWeaponInfo functions: the original's copy run has CWeaponModelInfo::SetWeaponInfo
 diff --git a/src/Game/Core/Main.cpp b/src/Game/Core/Main.cpp
 index dfbf7fa..55b1074 100644
 --- a/src/Game/Core/Main.cpp
@@ -569,6 +1017,85 @@ index dfbf7fa..55b1074 100644
      g_breakMan.Render(false);
  
      CRenderer::RenderFadingInUnderwaterEntities();
+diff --git a/src/Game/Core/Pad.cpp b/src/Game/Core/Pad.cpp
+index 00c1d1f..c9e07f5 100644
+--- a/src/Game/Core/Pad.cpp
++++ b/src/Game/Core/Pad.cpp
+@@ -8,6 +8,9 @@
+ #include "../Peds/Ped.h"
+ #include "../Peds/PlayerPed.h"
+ #include "../Peds/PedIntelligence.h"
++#ifdef __ANDROID__
++extern "C" void resa_pad_fisico(int *start, int *b, int *derecho);  // window_sdl2.cpp
++#endif
+ #include "../Task/Task.h"
+ #include "../Task/TaskTypes.h"
+ #include "../Vehicles/Vehicle.h"
+@@ -2001,6 +2004,16 @@ void CPad::UpdatePads()
+     // the game one frame late
+     OldKeyState = NewKeyState;
+     NewKeyState = TempKeyState;
++#ifdef __ANDROID__
++    {
++        // reSA: el menu de PC solo se abre y se deja con Esc; con un mando fisico, Start lo abre y lo cierra (como en
++        // consola) y B vuelve atras dentro del menu (en juego B es suyo)
++        int start, b, derecho;
++        resa_pad_fisico(&start, &b, &derecho);
++        if (start || (b && (FrontEndMenuManager.m_field5c || FrontEndMenuManager.m_MainMenu)))
++            NewKeyState.kESC = PAD_BUTTON_DOWN;
++    }
++#endif
+ 
+     ControlsManager.ClearSimButtonPressCheckers();
+     ControlsManager.AffectPadFromKeyBoard();
+diff --git a/src/Game/Core/Pools.h b/src/Game/Core/Pools.h
+index 8f02c0f..1a07ca4 100644
+--- a/src/Game/Core/Pools.h
++++ b/src/Game/Core/Pools.h
+@@ -30,15 +30,43 @@ class CVehicle;
+ 
+ // CPools::Initialise's pool sizes. Real names unknown: neither Android's text nor libGTASA's DWARF names them (Android
+ // has the same literals, with larger PtrNode, building and dummy pools); named in Android's NUM_ convention
++#ifdef __ANDROID__
++#define NUM_PTRNODE_SINGLES 100000  // reSA: limite ampliado para mods (PC: 70000)
++#else
+ #define NUM_PTRNODE_SINGLES 70000  // real name unknown
++#endif
++#ifdef __ANDROID__
++#define NUM_PTRNODE_DOUBLES 8000  // reSA: limite ampliado para mods (PC: 3200)
++#else
+ #define NUM_PTRNODE_DOUBLES 3200  // real name unknown
++#endif
++#ifdef __ANDROID__
++#define NUM_ENTRYINFONODES 4000  // reSA: limite ampliado para mods (PC: 500)
++#else
+ #define NUM_ENTRYINFONODES 500  // real name unknown
++#endif
+ #define NUM_PEDS 140  // real name unknown
+ #define NUM_VEHICLES 110  // real name unknown
++#ifdef __ANDROID__
++#define NUM_BUILDINGS 25000  // reSA: limite ampliado para mods (PC: 13000)
++#else
+ #define NUM_BUILDINGS 13000  // real name unknown
++#endif
++#ifdef __ANDROID__
++#define NUM_OBJECTS 1000  // reSA: limite ampliado para mods (PC: 350)
++#else
+ #define NUM_OBJECTS 350  // real name unknown
++#endif
++#ifdef __ANDROID__
++#define NUM_DUMMIES 5000  // reSA: limite ampliado para mods (PC: 2500)
++#else
+ #define NUM_DUMMIES 2500  // real name unknown
++#endif
++#ifdef __ANDROID__
++#define NUM_COLMODELS 20000  // reSA: limite ampliado para mods (PC: 10150)
++#else
+ #define NUM_COLMODELS 10150  // real name unknown
++#endif
+ #define NUM_TASKS 500  // real name unknown
+ #define NUM_EVENTS 200  // real name unknown
+ #define NUM_POINTROUTES 64  // real name unknown
 diff --git a/src/Game/Core/dma.h b/src/Game/Core/dma.h
 index c66b04d..33c4d3c 100644
 --- a/src/Game/Core/dma.h
@@ -746,10 +1273,10 @@ index 6d17ec2..fd84bbf 100644
  #define RADAR_HEIGHT 76.0f  // real name unknown
  
 diff --git a/src/Game/FrontEnd/hud.cpp b/src/Game/FrontEnd/hud.cpp
-index 223e18d..39f2904 100644
+index 223e18d..32d05c5 100644
 --- a/src/Game/FrontEnd/hud.cpp
 +++ b/src/Game/FrontEnd/hud.cpp
-@@ -70,6 +70,18 @@ int IsInRange10To15(int n) // real name unknown: named from what it does; nothin
+@@ -70,6 +70,28 @@ int IsInRange10To15(int n) // real name unknown: named from what it does; nothin
  
  #include "../Control/darkel.h"
  
@@ -763,12 +1290,22 @@ index 223e18d..39f2904 100644
 +// y algo mas grande que en PC, que en un movil se ve de lejos y pequeno
 +#undef HUD_MULT_Y
 +#define HUD_MULT_Y ((float)RsGlobal.screenHeight / DEFAULT_HUD_HEIGHT * RESA_HUD_ESCALA)
++// el bloque de arriba a la derecha (reloj, arma, dinero, vida, estrellas) hacia el borde: 0 donde lo pone PC, 1 casi en
++// el borde (el editor de controles: MandoTactil.java, issue #41); el radar no se mueve
++static float gResaHudDerecha;
++extern "C" void resa_hud_derecha(float f)
++{
++    gResaHudDerecha = f < 0 ? 0 : f > 1 ? 1 : f;
++}
++#define RESA_HUD_DX (gResaHudDerecha * SCALE_HUD_X(HUD_PLAYERINFO_RIGHT_MARGIN) * 0.85f)
++#else
++#define RESA_HUD_DX 0
 +#endif
 +
  // The file's .bss, defined last to first of the original's (baa388-bab213), as the precompiled header lays out the
  // last defined first
  CSprite2d CHud::Sprites[HUD_END];
-@@ -982,7 +994,7 @@ void CHud::DrawAreaName()
+@@ -982,7 +1004,7 @@ void CHud::DrawAreaName()
                      CFont::SetColor(HudColour.GetRGB(HUD_COLOUR_LIGHTBLUE, ZoneTextAlpha));
  
                  CFont::PrintStringFromBottom(HUD_RIGHT_X(HUD_PLAYERINFO_RIGHT_MARGIN),
@@ -777,7 +1314,7 @@ index 223e18d..39f2904 100644
                  CFont::SetSlant(0.0f);
              }
              else
-@@ -1095,7 +1107,8 @@ void CHud::DrawVehicleName()
+@@ -1095,7 +1117,8 @@ void CHud::DrawVehicleName()
                  CFont::SetDropColor(CRGBA(0, 0, 0, VehicleNameTextAlpha));
  
                  if (CTheScripts::bDisplayHud)
@@ -787,6 +1324,43 @@ index 223e18d..39f2904 100644
                                         m_pVehicleNameToPrint);
  
                  CFont::SetSlant(0.0f);
+@@ -2060,6 +2083,11 @@ void CHud::DrawWeaponIcon(CPed *pPed, Int32 x, Int32 y, float fAlpha)
+     }
+ }
+ 
++#ifdef __ANDROID__
++#pragma push_macro("HUD_RIGHT_X")
++#undef HUD_RIGHT_X
++#define HUD_RIGHT_X(x) (SCREEN_WIDTH - SCALE_HUD_X(x) + RESA_HUD_DX)
++#endif
+ void CHud::DrawWanted()
+ {
+     // the stars are hidden for the frame the wanted level changes in
+@@ -2647,7 +2675,7 @@ void CHud::DrawPlayerInfo()
+ 
+     if (m_WeaponState != ZONE_OFF)
+     {
+-        DrawWeaponIcon(pPlayerPed, RsGlobal.screenWidth - (SCALE_HUD_X(HUD_PLAYERINFO_RIGHT_MARGIN) + RsGlobal.screenWidth * HUD_WEAPON_ICON_SCREEN_PART),
++        DrawWeaponIcon(pPlayerPed, RsGlobal.screenWidth - (SCALE_HUD_X(HUD_PLAYERINFO_RIGHT_MARGIN) + RsGlobal.screenWidth * HUD_WEAPON_ICON_SCREEN_PART) + RESA_HUD_DX,
+                        SCALE_HUD_Y(HUD_PLAYERINFO_WEAPON_Y), alpha);
+         if (CWorld::Players[1].pPed)
+             DrawWeaponIcon(CWorld::Players[1].pPed, RsGlobal.screenWidth - (SCALE_HUD_X(HUD_PLAYERINFO_RIGHT_MARGIN) + HUD_PLAYERINFO_PLAYER2_WEAPON_X_OFFSET),
+@@ -2656,7 +2684,7 @@ void CHud::DrawPlayerInfo()
+         // Accepted as the original's (PC-only brackets, class B, #3296, maintainer 2026-11-20; was FAKEMATCH #1622).
+         // Only the doubled parentheses give the original's order of the sum
+         DrawWeaponAmmo(pPlayerPed,
+-                       RsGlobal.screenWidth - (((RsGlobal.screenWidth * HUD_WEAPON_ICON_SCREEN_PART)) + SCALE_HUD_X(HUD_PLAYERINFO_RIGHT_MARGIN)) + (SCALE_HUD_X(HUD_PLAYERINFO_WEAPON_ICON_WIDTH) * 0.5f),
++                       RsGlobal.screenWidth - (((RsGlobal.screenWidth * HUD_WEAPON_ICON_SCREEN_PART)) + SCALE_HUD_X(HUD_PLAYERINFO_RIGHT_MARGIN)) + (SCALE_HUD_X(HUD_PLAYERINFO_WEAPON_ICON_WIDTH) * 0.5f) + RESA_HUD_DX,
+                        SCALE_HUD_Y(HUD_PLAYERINFO_WEAPON_Y) + SCALE_HUD_Y(HUD_PLAYERINFO_AMMO_Y_OFFSET), alpha);
+         if (CWorld::Players[1].pPed)
+             DrawWeaponAmmo(CWorld::Players[1].pPed,
+@@ -2664,3 +2692,6 @@ void CHud::DrawPlayerInfo()
+                            GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y(HUD_PLAYERINFO_PLAYER2_WEAPON_Y) + SCALE_HUD_Y(HUD_PLAYERINFO_AMMO_Y_OFFSET), 12), alpha);
+     }
+ }
++#ifdef __ANDROID__
++#pragma pop_macro("HUD_RIGHT_X")
++#endif
 diff --git a/src/Game/FrontEnd/hud.h b/src/Game/FrontEnd/hud.h
 index 74a5bd1..8ca1453 100644
 --- a/src/Game/FrontEnd/hud.h
@@ -821,6 +1395,189 @@ index 74a5bd1..8ca1453 100644
  #define HUD_HELP_BOX_WIDTH 200.0f  // real name unknown
  #define HUD_HELP_BOX_Y_OFFSET 150.0f  // real name unknown
  #define HUD_HELP_BOX_OFFSET_SCALE 0.6f  // real name unknown
+diff --git a/src/Game/ModelInfo/ModelInfo.h b/src/Game/ModelInfo/ModelInfo.h
+index cdf234f..7ff3864 100644
+--- a/src/Game/ModelInfo/ModelInfo.h
++++ b/src/Game/ModelInfo/ModelInfo.h
+@@ -32,16 +32,48 @@ class CWeaponModelInfo;
+ #define NUM_MODEL_INFOS 20000
+ 
+ // the model info stores' sizes (ModelInfo.cpp). Real names unknown: Android has the literals
++#ifdef __ANDROID__
++#define NUM_ATOMIC_MODEL_INFOS 20000  // reSA: limite ampliado para mods (PC: 14000)
++#else
+ #define NUM_ATOMIC_MODEL_INFOS 14000  // real name unknown
++#endif
++#ifdef __ANDROID__
++#define NUM_DAMAGE_ATOMIC_MODEL_INFOS 200  // reSA: limite ampliado para mods (PC: 70)
++#else
+ #define NUM_DAMAGE_ATOMIC_MODEL_INFOS 70  // real name unknown
++#endif
+ #define NUM_LOD_ATOMIC_MODEL_INFOS 1  // real name unknown
++#ifdef __ANDROID__
++#define NUM_TIME_MODEL_INFOS 500  // reSA: limite ampliado para mods (PC: 169)
++#else
+ #define NUM_TIME_MODEL_INFOS 169  // real name unknown
++#endif
+ #define NUM_LOD_TIME_MODEL_INFOS 1  // real name unknown
++#ifdef __ANDROID__
++#define NUM_WEAPON_MODEL_INFOS 80  // reSA: limite ampliado para mods (PC: 51)
++#else
+ #define NUM_WEAPON_MODEL_INFOS 51  // real name unknown
++#endif
++#ifdef __ANDROID__
++#define NUM_CLUMP_MODEL_INFOS 300  // reSA: limite ampliado para mods (PC: 92)
++#else
+ #define NUM_CLUMP_MODEL_INFOS 92  // real name unknown
++#endif
++#ifdef __ANDROID__
++#define NUM_VEHICLE_MODEL_INFOS 500  // reSA: limite ampliado para mods (PC: 212)
++#else
+ #define NUM_VEHICLE_MODEL_INFOS 212  // real name unknown
++#endif
++#ifdef __ANDROID__
++#define NUM_PED_MODEL_INFOS 350  // reSA: limite ampliado para mods (PC: 278)
++#else
+ #define NUM_PED_MODEL_INFOS 278  // real name unknown
++#endif
++#ifdef __ANDROID__
++#define NUM_2DEFFECTS 1000  // reSA: limite ampliado para mods (PC: 100)
++#else
+ #define NUM_2DEFFECTS 100  // real name unknown: the 2d effects the models' own effects come from (ms_2dEffectStore)
++#endif
+ 
+ // Initialise's LOD distance for the car parts and body parts above. Real name unknown: Android has the literal
+ #define CAR_PART_LOD_DISTANCE 80.0f  // real name unknown
+diff --git a/src/Game/ModelInfo/VehicleModelInfo.cpp b/src/Game/ModelInfo/VehicleModelInfo.cpp
+index 26b16d9..76323f1 100644
+--- a/src/Game/ModelInfo/VehicleModelInfo.cpp
++++ b/src/Game/ModelInfo/VehicleModelInfo.cpp
+@@ -2079,3 +2079,103 @@ void CVehicleModelInfo::SetupLightFlags(CVehicle *pVehicle)
+     ms_lightsOn[REAR_RIGHT_LIGHT] = pVehicle->m_bLightOnRR;
+     ms_lightsOn[REAR_LEFT_LIGHT] = pVehicle->m_bLightOnRL;
+ }
++
++
++#ifdef __ANDROID__
++#include <stdio.h>
++// reSA (limit adjuster): los vehiculos de los mods con ids fuera de 400-611. Las tablas del juego por vehiculo (el
++// sonido, gVehicleAudioSettings) van de 400 en adelante: uno nuevo usa la de su coche padre, el del juego que comparte
++// su handling o, si su handling es nuevo, uno de su tipo
++static int16 gResaPadre[NUM_MODEL_INFOS];
++
++static int32 PadrePorTipo(int32 tipo)
++{
++    switch (tipo)
++    {
++    case VEHICLE_TYPE_MONSTERTRUCK: return MODEL_MONSTER;
++    case VEHICLE_TYPE_QUADBIKE: return MODEL_QUAD;
++    case VEHICLE_TYPE_HELI: return MODEL_MAVERICK;
++    case VEHICLE_TYPE_PLANE: return MODEL_DODO;
++    case VEHICLE_TYPE_BOAT: return MODEL_DINGHY;
++    case VEHICLE_TYPE_TRAIN: return MODEL_FREIGHT;
++    case VEHICLE_TYPE_FAKE_PLANE: return MODEL_RCBARON;
++    case VEHICLE_TYPE_BIKE: return MODEL_PCJ600;
++    case VEHICLE_TYPE_BMX: return MODEL_BMX;
++    case VEHICLE_TYPE_TRAILER: return MODEL_ARTICT1;
++    default: return MODEL_ADMIRAL;
++    }
++}
++
++int32 ResaVehiculoBase(int32 modelo)
++{
++    if (modelo >= MODEL_LANDSTAL && modelo <= MODEL_UTILTR1)
++        return modelo;
++    if (modelo >= 0 && modelo < NUM_MODEL_INFOS && gResaPadre[modelo])
++        return gResaPadre[modelo];
++    return MODEL_ADMIRAL;
++}
++
++// el handling que vale para un tipo de vehiculo: las motos, quads y bicis leen su tabla de motos, los aviones y
++// helicopteros la de aviones, los barcos la de barcos
++static bool HandlingValido(int32 handling, int32 tipo)
++{
++    if (handling < 0 || handling >= gResaNumHandling)
++        return false;
++    switch (tipo)
++    {
++    case VEHICLE_TYPE_BIKE:
++    case VEHICLE_TYPE_BMX:
++    case VEHICLE_TYPE_QUADBIKE:
++        return handling >= VT_BIKE && handling <= VT_FREEWAY;
++    case VEHICLE_TYPE_HELI:
++    case VEHICLE_TYPE_PLANE:
++        return handling >= VT_SEAPLANE && handling <= VT_RCRAIDER;
++    case VEHICLE_TYPE_BOAT:
++        return handling >= VT_PREDATOR && handling <= VT_SEAPLANE;
++    default:
++        return true;
++    }
++}
++
++void ResaVehiculoNuevo(int32 modelo, CVehicleModelInfo *pModel, const char *handling)
++{
++    int32 id = ResaHandlingId(handling, false);
++    int32 tipo = pModel->GetVehicleClass();
++    bool delJuego = modelo >= MODEL_LANDSTAL && modelo <= MODEL_UTILTR1;
++    int32 padre = 0;
++    if (!delJuego)
++    {
++        // el del juego que tiene el mismo handling y es del mismo tipo; si no, uno de su tipo
++        for (int32 m = MODEL_LANDSTAL; m <= MODEL_UTILTR1 && id >= 0 && !padre; m++)
++        {
++            CBaseModelInfo *pInfo = CModelInfo::GetModelInfo(m);
++            if (pInfo && pInfo->GetModelType() == MI_TYPE_VEHICLE &&
++                ((CVehicleModelInfo *)pInfo)->GetHandlingId() == id &&
++                ((CVehicleModelInfo *)pInfo)->GetVehicleClass() == tipo)
++                padre = m;
++        }
++        if (!padre)
++            padre = PadrePorTipo(tipo);
++        if (modelo >= 0 && modelo < NUM_MODEL_INFOS)
++            gResaPadre[modelo] = (int16)padre;
++    }
++    if (!HandlingValido(id, tipo))
++    {
++        int32 base = delJuego ? PadrePorTipo(tipo) : padre;
++        CBaseModelInfo *pInfo = CModelInfo::GetModelInfo(base);
++        int32 otro = pInfo && pInfo->GetModelType() == MI_TYPE_VEHICLE ? ((CVehicleModelInfo *)pInfo)->GetHandlingId() : -1;
++        if (!HandlingValido(otro, tipo))
++            otro = tipo == VEHICLE_TYPE_BMX ? VT_BMX
++                   : (tipo == VEHICLE_TYPE_BIKE || tipo == VEHICLE_TYPE_QUADBIKE) ? VT_BIKE
++                   : (tipo == VEHICLE_TYPE_HELI || tipo == VEHICLE_TYPE_PLANE) ? VT_SEAPLANE
++                   : tipo == VEHICLE_TYPE_BOAT ? VT_PREDATOR : VT_LANDSTAL;
++        fprintf(stderr, "limites: el vehiculo %d trae el handling %s, que %s: usa el del %d\n", modelo, handling, id < 0 ? "no esta en handling.cfg" : "no vale para su tipo",
++                base);
++        id = otro;
++    }
++    if (!delJuego)
++        fprintf(stderr, "limites: vehiculo nuevo %d (handling %s), tipo %d, coche padre %d\n", modelo, handling, tipo,
++                padre);
++    pModel->SetHandlingId(id);
++}
++#endif
+diff --git a/src/Game/ModelInfo/VehicleModelInfo.h b/src/Game/ModelInfo/VehicleModelInfo.h
+index e15fc75..018330b 100644
+--- a/src/Game/ModelInfo/VehicleModelInfo.h
++++ b/src/Game/ModelInfo/VehicleModelInfo.h
+@@ -190,7 +190,17 @@ enum VehiclePartPosn
+ 
+ // AddVehicleRemapTxd's model search: the vehicles' ids, from the first (MODEL_LANDSTAL) to past the last. Real name
+ // unknown: Android has the literal
++#ifdef __ANDROID__
++// reSA (limit adjuster): los vehiculos de los mods pueden tener cualquier id libre
++// GetModelInfo(name, start, end) mira hasta end incluido
++#define VEHICLE_REMAP_SEARCH_LAST_MODEL (NUM_MODEL_INFOS - 1)
++// el vehiculo del juego (400-611) cuyas tablas (sonido...) usa uno de un mod fuera de ese rango: el que comparte su
++// handling, o uno de su tipo
++int32 ResaVehiculoBase(int32 modelo);
++void ResaVehiculoNuevo(int32 modelo, class CVehicleModelInfo *pModel, const char *handling);
++#else
+ #define VEHICLE_REMAP_SEARCH_LAST_MODEL 630  // real name unknown
++#endif
+ 
+ class CVehicle;
+ 
 diff --git a/src/Game/Renderer/Draw.cpp b/src/Game/Renderer/Draw.cpp
 index b982fa8..d65b708 100644
 --- a/src/Game/Renderer/Draw.cpp
@@ -910,6 +1667,28 @@ index 2a0b712..b9bc2d9 100644
          {
              ScriptIndex = GetScriptIndexFromPointer(pCurrActiveScript);
              CGenericGameStorage::SaveDataToWorkBuffer(&ScriptIndex, sizeof(ScriptIndex));
+diff --git a/src/Game/Templates/Pool.h b/src/Game/Templates/Pool.h
+index 8a1f73e..8e5b4b6 100644
+--- a/src/Game/Templates/Pool.h
++++ b/src/Game/Templates/Pool.h
+@@ -221,9 +221,17 @@ inline T *CPool<T, S>::GetAt(int32 index)
+     // commands), and PC reads the byte before the flags' block. If that byte happens to be 0xff (the allocator's, or
+     // whatever lies before the block), it returns the slot before the storage as an entity, which the caller reads and
+     // writes. Android tests for it, as here
++#ifdef __ANDROID__
++    // reSA: tambien un handle que se sale del pool (uno basura, un float leido como handle) da NULL
++    if (index >= 0 && (index >> POOL_INDEX_SHIFT) < m_nSize &&
++        m_aFlags[index >> POOL_INDEX_SHIFT] == (index & POOL_INDEX_FLAGS_MASK))
++        return (T *)&m_aStorage[index >> POOL_INDEX_SHIFT];
++    return NULL;
++#else
+     if (index >= 0 && m_aFlags[index >> POOL_INDEX_SHIFT] == (index & POOL_INDEX_FLAGS_MASK))
+         return (T *)&m_aStorage[index >> POOL_INDEX_SHIFT];
+     return NULL;
++#endif
+ }
+ 
+ // the DWARF's SetNotFreeAt has no slot local, and a FreeIndexSet that nothing reads (always false)
 diff --git a/src/Game/Text/text.cpp b/src/Game/Text/text.cpp
 index 7322239..6b2edd3 100644
 --- a/src/Game/Text/text.cpp
@@ -939,3 +1718,99 @@ index 7322239..6b2edd3 100644
      if (Ident[0] == ' ' || Ident[0] == 0)
      {
          sprintf(ErrorString, "");
+diff --git a/src/Game/Vehicles/cargen.h b/src/Game/Vehicles/cargen.h
+index 102641c..7f9b673 100644
+--- a/src/Game/Vehicles/cargen.h
++++ b/src/Game/Vehicles/cargen.h
+@@ -65,7 +65,11 @@ public:
+ #define CARGEN_FARM_VEHICLE_NODE_RANGE 20.0f  // real name unknown
+ #define CARGEN_FARM_VEHICLE_CRUISE_SPEED 7  // real name unknown
+ #define CARGEN_MAX_BLOCKING_OBJECTS 8  // real name unknown
++#ifdef __ANDROID__
++#define CARGEN_LAST_VEHICLE_MODEL (NUM_MODEL_INFOS - 1)  // reSA: los vehiculos de los mods (PC: 630)
++#else
+ #define CARGEN_LAST_VEHICLE_MODEL 630  // real name unknown
++#endif
+ 
+ class CCarGenerator
+ {
+diff --git a/src/Game/Vehicles/handlingMgr.cpp b/src/Game/Vehicles/handlingMgr.cpp
+index b73ac6b..c845419 100644
+--- a/src/Game/Vehicles/handlingMgr.cpp
++++ b/src/Game/Vehicles/handlingMgr.cpp
+@@ -16,7 +16,11 @@
+ int32 handlingMgrUnreferencedWord;
+ 
+ const char *HandlingFilename = "HANDLING.CFG";
++#ifdef __ANDROID__
++char VehicleNames[RESA_HANDLING_MAX][MAX_KEYWORD_LENGTH] = {
++#else
+ char VehicleNames[VT_MAX][MAX_KEYWORD_LENGTH] = {
++#endif
+     "LANDSTAL", "BRAVURA",  "BUFFALO",  "LINERUN",   "PEREN",     "SENTINEL",  "DUMPER",    "FIRETRUK", "TRASH",
+     "STRETCH",  "MANANA",   "INFERNUS", "VOODOO",    "PONY",      "MULE",      "CHEETAH",   "AMBULAN",  "MOONBEAM",
+     "ESPERANT", "TAXI",     "WASHING",  "BOBCAT",    "MRWHOOP",   "BFINJECT",  "PREMIER",   "ENFORCER", "SECURICA",
+@@ -86,8 +90,27 @@ cHandlingDataMgr::cHandlingDataMgr()
+     memset(this, 0, sizeof(cHandlingDataMgr));
+ }
+ 
++#ifdef __ANDROID__
++int gResaNumHandling = VT_MAX;
++
++int ResaHandlingId(const char *nombre, bool crear)
++{
++    for (int i = 0; i < gResaNumHandling; i++)
++        if (!strncmp(nombre, VehicleNames[i], MAX_KEYWORD_LENGTH))
++            return i;
++    if (!crear || gResaNumHandling >= RESA_HANDLING_MAX || !nombre[0])
++        return -1;
++    strncpy(VehicleNames[gResaNumHandling], nombre, MAX_KEYWORD_LENGTH - 1);
++    return gResaNumHandling++;
++}
++#endif
++
+ int32 cHandlingDataMgr::GetHandlingId(const char *pName)
+ {
++#ifdef __ANDROID__
++    // reSA: los nombres nuevos de los mods tambien; -1 si no esta (el .ide toma el handling de su coche padre)
++    return ResaHandlingId(pName, false);
++#endif
+     int32 i;
+ 
+     for (i = 0; i < VT_MAX; i++)
+diff --git a/src/Game/Vehicles/handlingMgr.h b/src/Game/Vehicles/handlingMgr.h
+index b3fdd4a..9c1a2d3 100644
+--- a/src/Game/Vehicles/handlingMgr.h
++++ b/src/Game/Vehicles/handlingMgr.h
+@@ -239,8 +239,19 @@ typedef enum
+     VT_MAX,
+ } tVehicleType;
+ 
++#ifdef __ANDROID__
++// reSA (limit adjuster): handling.cfg puede traer coches con nombres nuevos (los de los mods), que toman los ids que
++// siguen a VT_MAX hasta 254 (los ids de handling van en un uint8). gResaNumHandling: los que hay (VT_MAX al empezar)
++#define RESA_HANDLING_MAX 255
++extern int gResaNumHandling;
++// el id de handling de un nombre (exacto), -1 si no esta; con crear, un coche nuevo toma el siguiente libre
++int ResaHandlingId(const char *nombre, bool crear);
++// handlingMgr.cpp's: handling.cfg's vehicle names
++extern char VehicleNames[RESA_HANDLING_MAX][MAX_KEYWORD_LENGTH];
++#else
+ // handlingMgr.cpp's: handling.cfg's vehicle names
+ extern char VehicleNames[VT_MAX][MAX_KEYWORD_LENGTH];
++#endif
+ 
+ // cHandlingDataMgr::m_aResistanceTable's indices (the DWARF's anonymous enum, handlingMgr.h:328)
+ enum
+@@ -459,7 +470,11 @@ public:
+     float m_fCoefficientOfRestitution;
+     float m_fWheelFriction;
+     float m_aResistanceTable[RT_MAX];
++#ifdef __ANDROID__
++    tHandlingData m_aHandlingData[RESA_HANDLING_MAX];
++#else
+     tHandlingData m_aHandlingData[VT_MAX];
++#endif
+     tBikeHandlingData m_aBikeHandlingData[NUM_BIKE_HANDLING_DATA];
+     tFlyingHandlingData m_aFlyingHandlingData[NUM_FLYING_HANDLING_DATA];
+     tBoatHandlingData m_aBoatHandlingData[NUM_BOAT_HANDLING_DATA];

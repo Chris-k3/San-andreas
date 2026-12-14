@@ -8,10 +8,16 @@
 //     sustituyen a las del juego sin tocar sus archivos;
 //   - los archivos sueltos (handling.cfg, .ide, .ipl, .dat, .gxt, hud.txd, fonts.txd...): al abrir el juego un
 //     archivo de su carpeta con ese nombre, se abre el del mod (parche en gtasa_fopen, platform/win32.cpp);
+//   - los archivos de datos de lineas (handling.cfg, .ide, carcols.dat, carmods.dat, weapon.dat, object.dat, gta.dat...)
+//     no sustituyen al del juego: sus lineas se fusionan con las del original (modloader_fusion.cpp), como en el
+//     ModLoader de PC, asi que vale un mod que solo trae la linea de su coche;
+//   - la ropa de CJ (las entradas de player.img): un player.img propio (modloader/.resa/player.img) con las del juego y
+//     las de los mods, que se abre en lugar del original;
+//   - los sonidos y las radios: un archivo con el nombre de uno de audio/SFX o audio/streams lo sustituye;
 //   - los scripts CLEO (.cs, .csa) arrancan con los de la carpeta cleo (cleo.cpp).
 // Si dos mods traen el mismo archivo gana el de la carpeta que va antes por orden alfabetico. Las carpetas que empiezan
 // por punto o guion bajo se ignoran (para desactivar un mod sin borrarlo). El .img propio solo se rehace si cambian
-// los archivos (modloader/.resa/firma.txt). Lo que se ha cargado, a logs/modloader.txt (lo ensena MenuMods.java).
+// los archivos (modloader/.resa/*.firma). Lo que se ha cargado, a logs/modloader.txt (lo ensena MenuMods.java).
 #include <dirent.h>
 #include <pthread.h>
 #include <stdint.h>
@@ -33,6 +39,9 @@
 #undef mkdir
 
 extern "C" const char *resa_carpeta_datos();
+bool ResaModloaderFusionable(const std::string &nombre);
+bool ResaModloaderFusionar(const std::string &nombre, const std::string &original, const std::vector<std::string> &mods,
+                           const std::set<std::string> &imgsDeMods, const std::string &destino, std::string *resumen);
 
 namespace {
 
@@ -63,8 +72,14 @@ struct InfoMod
 pthread_once_t preparado = PTHREAD_ONCE_INIT;
 std::map<std::string, std::string> sueltos;  // nombre en minusculas -> ruta del mod
 std::vector<std::string> scripts;
+std::vector<std::string> plugins;  // .asi/.dll/.cleo: de Windows (x86), no se cargan; solo se avisan
 std::map<std::string, InfoMod> infoMods;
 std::string imagen;  // relativa a la carpeta del juego, para AddImageToList; vacia si no hay
+std::map<std::string, std::vector<std::string> > fusiones;  // archivo de datos -> los de los mods (el que gana primero)
+std::set<std::string> imgsDeMods;                            // los nombres de los .img de los mods, en minusculas
+std::set<std::string> sonidos;                               // los archivos de audio/SFX y audio/streams del juego
+pthread_mutex_t candado = PTHREAD_MUTEX_INITIALIZER;
+std::map<std::string, std::string> fusionados;  // archivo de datos -> el fusionado ("" si no se pudo)
 
 std::string Minusculas(std::string t)
 {
@@ -121,6 +136,9 @@ void Recorrer(const std::string &dir, const std::string &mod, std::vector<Archiv
 
 bool VaEnImg(const std::string &nombre)
 {
+    // el script principal se abre suelto (data/script/main.scm), no va en ningun .img
+    if (nombre == "main.scm")
+        return false;
     std::string ext = Extension(nombre);
     if (ext == "dff" || ext == "txd" || ext == "col" || ext == "ifp" || ext == "rrr" || ext == "scm")
         return true;
@@ -133,13 +151,51 @@ bool VaEnImg(const std::string &nombre)
 
 bool EsSuelto(const std::string &nombre)
 {
+    if (nombre == "main.scm")
+        return true;
     static const char *exts[] = {"dat", "cfg", "ide", "ipl", "txd", "dff", "col", "ifp", "fxp", "gxt", "zon", "grp",
                                  "ped"};
     std::string ext = Extension(nombre);
     for (size_t i = 0; i < sizeof(exts) / sizeof(exts[0]); i++)
         if (ext == exts[i])
             return true;
-    return false;
+    return sonidos.count(nombre) > 0;
+}
+
+// dir/parte, sin distinguir mayusculas (los datos del juego vienen de Windows); "" si no esta
+std::string Buscar(const std::string &dir, const std::string &parte)
+{
+    DIR *d = opendir(dir.c_str());
+    if (!d)
+        return "";
+    std::string encontrado;
+    for (struct dirent *e; (e = readdir(d)) != NULL;)
+        if (strcasecmp(e->d_name, parte.c_str()) == 0) {
+            encontrado = dir + "/" + e->d_name;
+            break;
+        }
+    closedir(d);
+    return encontrado;
+}
+
+std::string BuscarRuta(const std::string &base, const char *const *partes, int n)
+{
+    std::string ruta = base;
+    for (int i = 0; i < n && !ruta.empty(); i++)
+        ruta = Buscar(ruta, partes[i]);
+    return ruta;
+}
+
+// los nombres (minusculas) de los archivos de una carpeta
+void Nombres(const std::string &dir, std::set<std::string> *salida)
+{
+    DIR *d = opendir(dir.c_str());
+    if (!d)
+        return;
+    for (struct dirent *e; (e = readdir(d)) != NULL;)
+        if (e->d_name[0] != '.')
+            salida->insert(Minusculas(e->d_name));
+    closedir(d);
 }
 
 // las entradas de un .img (VER2) que trae un mod
@@ -245,6 +301,42 @@ bool EscribirImg(const std::string &ruta, const std::vector<EntradaImg> &entrada
     return ok;
 }
 
+// la firma de unas entradas: si no cambia, el .img hecho la otra vez vale
+std::string Firma(const std::vector<EntradaImg> &entradas)
+{
+    std::string firma;
+    struct stat st;
+    for (size_t i = 0; i < entradas.size(); i++) {
+        if (stat(entradas[i].origen.c_str(), &st) != 0)
+            st.st_size = st.st_mtime = 0;
+        char linea[1200];
+        snprintf(linea, sizeof(linea), "%s|%s|%llu|%llu|%lld|%lld\n", entradas[i].nombre.c_str(),
+                 entradas[i].origen.c_str(), (unsigned long long)entradas[i].desde,
+                 (unsigned long long)entradas[i].largo, (long long)st.st_size, (long long)st.st_mtime);
+        firma += linea;
+    }
+    return firma;
+}
+
+std::string LeerTexto(const std::string &ruta);
+void EscribirTexto(const std::string &ruta, const std::string &t);
+
+// escribe (si cambio algo) un .img con esas entradas en modloader/.resa; false si no se pudo
+bool ImgPropio(const std::string &resa, const std::string &nombre, const std::vector<EntradaImg> &entradas)
+{
+    mkdir(resa.c_str(), 0775);
+    std::string ruta = resa + "/" + nombre;
+    std::string firma = Firma(entradas);
+    std::string archivoFirma = resa + "/" + nombre + ".firma";
+    struct stat st;
+    if (stat(ruta.c_str(), &st) == 0 && LeerTexto(archivoFirma) == firma)
+        return true;
+    fprintf(stderr, "modloader: preparando modloader/.resa/%s (%d entradas)\n", nombre.c_str(), (int)entradas.size());
+    bool ok = EscribirImg(ruta, entradas);
+    EscribirTexto(archivoFirma, ok ? firma : "");
+    return ok;
+}
+
 std::string LeerTexto(const std::string &ruta)
 {
     std::string t;
@@ -277,6 +369,12 @@ void Preparar()
         remove(logs.c_str());
         return;
     }
+    // los sonidos del juego, para reconocer los de los mods (no tienen extension)
+    static const char *const sfx[] = {"audio", "sfx"}, *const streams[] = {"audio", "streams"};
+    Nombres(BuscarRuta(resa_carpeta_datos(), sfx, 2), &sonidos);
+    Nombres(BuscarRuta(resa_carpeta_datos(), streams, 2), &sonidos);
+    sonidos.erase("tracklist");  // no es un sonido: el indice de las radios lo da el juego
+
     std::vector<Archivo> archivos;
     Recorrer(carpeta, "", &archivos);
 
@@ -292,8 +390,19 @@ void Preparar()
             info.scripts++;
             continue;
         }
+        if (ext == "asi" || ext == "dll" || ext == "cleo") {
+            plugins.push_back(a.nombre);
+            fprintf(stderr, "modloader: %s (mod %s) es un plugin de Windows (x86): no funciona en Android\n", a.nombre.c_str(), a.mod.c_str());
+            continue;
+        }
         if (ext == "img") {
             imgs.push_back(a);
+            imgsDeMods.insert(a.nombre);
+            continue;
+        }
+        if (ResaModloaderFusionable(a.nombre)) {
+            fusiones[a.nombre].push_back(a.ruta);
+            info.datos++;
             continue;
         }
         bool usado = false;
@@ -336,31 +445,45 @@ void Preparar()
         }
     }
 
+    std::string resa = carpeta + "/.resa";
+    // la ropa de CJ: las entradas que player.img tiene van a un player.img propio, con las del juego
+    static const char *const player[] = {"models", "player.img"};
+    std::string playerImg = BuscarRuta(resa_carpeta_datos(), player, 2);
+    if (!playerImg.empty() && !entradas.empty()) {
+        Archivo original;
+        original.ruta = playerImg;
+        original.mod = "";
+        std::vector<EntradaImg> delJuego;
+        LeerImg(original, &delJuego);
+        std::map<std::string, size_t> deMods;
+        for (size_t i = 0; i < entradas.size(); i++)
+            deMods[Minusculas(entradas[i].nombre)] = i;
+        int cambiadas = 0;
+        for (size_t i = 0; i < delJuego.size(); i++) {
+            std::map<std::string, size_t>::iterator m = deMods.find(Minusculas(delJuego[i].nombre));
+            if (m == deMods.end())
+                continue;
+            std::string nombre = delJuego[i].nombre;
+            delJuego[i] = entradas[m->second];
+            delJuego[i].nombre = nombre;
+            cambiadas++;
+        }
+        if (cambiadas > 0) {
+            if (ImgPropio(resa, "player.img", delJuego)) {
+                sueltos["player.img"] = resa + "/player.img";
+                fprintf(stderr, "modloader: %d entradas de la ropa de CJ (player.img)\n", cambiadas);
+            } else {
+                fprintf(stderr, "modloader: no se pudo escribir modloader/.resa/player.img\n");
+            }
+        }
+    }
+
     // el .img propio, rehecho solo si cambio algo
     if (!entradas.empty()) {
-        std::string resa = carpeta + "/.resa";
-        mkdir(resa.c_str(), 0775);
-        std::string ruta = resa + "/modloader.img";
-        std::string firma;
-        for (size_t i = 0; i < entradas.size(); i++) {
-            stat(entradas[i].origen.c_str(), &st);
-            char linea[1200];
-            snprintf(linea, sizeof(linea), "%s|%s|%llu|%llu|%lld|%lld\n", entradas[i].nombre.c_str(),
-                     entradas[i].origen.c_str(), (unsigned long long)entradas[i].desde,
-                     (unsigned long long)entradas[i].largo, (long long)st.st_size, (long long)st.st_mtime);
-            firma += linea;
-        }
-        bool vale = stat(ruta.c_str(), &st) == 0 && LeerTexto(resa + "/firma.txt") == firma;
-        if (!vale) {
-            fprintf(stderr, "modloader: preparando %d archivos en modloader/.resa/modloader.img\n",
-                    (int)entradas.size());
-            vale = EscribirImg(ruta, entradas);
-            EscribirTexto(resa + "/firma.txt", vale ? firma : "");
-        }
-        if (vale)
+        if (ImgPropio(resa, "modloader.img", entradas))
             imagen = "modloader\\.resa\\modloader.img";
         else
-            fprintf(stderr, "modloader: no se pudo escribir %s\n", ruta.c_str());
+            fprintf(stderr, "modloader: no se pudo escribir modloader/.resa/modloader.img\n");
     }
 
     std::string texto;
@@ -371,8 +494,9 @@ void Preparar()
         texto += linea;
     }
     EscribirTexto(logs, texto);
-    fprintf(stderr, "modloader: %d mods, %d entradas de .img, %d archivos sueltos, %d scripts\n", (int)infoMods.size(),
-            (int)entradas.size(), (int)sueltos.size(), (int)scripts.size());
+    fprintf(stderr, "modloader: %d mods, %d entradas de .img, %d archivos sueltos, %d archivos de datos para fusionar, "
+            "%d scripts\n", (int)infoMods.size(), (int)entradas.size(), (int)sueltos.size(), (int)fusiones.size(),
+            (int)scripts.size());
 }
 
 void Asegurar()
@@ -386,7 +510,7 @@ void Asegurar()
 extern "C" const char *resa_modloader_sustituto(const char *ruta)
 {
     Asegurar();
-    if (sueltos.empty() || !ruta)
+    if ((sueltos.empty() && fusiones.empty()) || !ruta)
         return NULL;
     // ni los propios archivos de modloader ni los de la carpeta de usuario (partidas, ajustes)
     if (strstr(ruta, "/modloader/") || strncasecmp(ruta, "modloader/", 10) == 0 || strstr(ruta, "/Usuario/"))
@@ -395,7 +519,28 @@ extern "C" const char *resa_modloader_sustituto(const char *ruta)
     const char *barraW = strrchr(ruta, '\\');
     if (barraW > barra)
         barra = barraW;
-    std::map<std::string, std::string>::iterator s = sueltos.find(Minusculas(barra ? barra + 1 : ruta));
+    std::string nombre = Minusculas(barra ? barra + 1 : ruta);
+    std::map<std::string, std::vector<std::string> >::iterator f = fusiones.find(nombre);
+    if (f != fusiones.end()) {
+        // el original con las lineas de los mods, hecho la primera vez que el juego lo abre
+        pthread_mutex_lock(&candado);
+        std::map<std::string, std::string>::iterator hecho = fusionados.find(nombre);
+        if (hecho == fusionados.end()) {
+            std::string dir = Carpeta() + "/.resa/datos";
+            mkdir((Carpeta() + "/.resa").c_str(), 0775);
+            mkdir(dir.c_str(), 0775);
+            std::string resumen;
+            std::string destino = dir + "/" + nombre;
+            bool ok = ResaModloaderFusionar(nombre, ruta, f->second, imgsDeMods, destino, &resumen);
+            fprintf(stderr, "modloader: %s fusionado con los mods: %s\n", nombre.c_str(),
+                    ok ? resumen.c_str() : "no se pudo escribir");
+            hecho = fusionados.insert(std::make_pair(nombre, ok ? destino : std::string())).first;
+        }
+        const char *resultado = hecho->second.empty() ? NULL : hecho->second.c_str();
+        pthread_mutex_unlock(&candado);
+        return resultado;
+    }
+    std::map<std::string, std::string>::iterator s = sueltos.find(nombre);
     if (s == sueltos.end())
         return NULL;
     static int dichos;
@@ -416,4 +561,11 @@ void ResaModloaderScripts(std::vector<std::string> *salida)
 {
     Asegurar();
     salida->insert(salida->end(), scripts.begin(), scripts.end());
+}
+
+// cleo.cpp: los plugins de Windows de los mods, para la lista de mods
+void ResaModloaderPlugins(std::vector<std::string> *salida)
+{
+    Asegurar();
+    salida->insert(salida->end(), plugins.begin(), plugins.end());
 }

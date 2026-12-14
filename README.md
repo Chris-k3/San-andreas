@@ -18,9 +18,12 @@ Adaptación nativa en desarrollo de **Grand Theft Auto: San Andreas** (PC, 2005)
 | Motor compilando para ARM64 | ✅ sa_modern con SDL2 y GLES2 ([docs](docs/ARM64_PORT.md)) |
 | APK con el juego | 🚧 Arranca y se juega en un Redmi Note 8: menús, partida nueva, cinemáticas, a pie y en bici |
 | Controles táctiles en el juego | 🚧 Mando virtual por contexto (a pie, combate, coche, moto, bici, barco, aire, tren), editor de posiciones, temas e importación de diseños propios |
-| HUD para móvil | 🚧 Radar arriba a la izquierda, HUD 1,3× y ayudas centradas |
+| Mando físico (Bluetooth o USB) | 🚧 Juega a la vez que la pantalla: Start abre y cierra la pausa, B vuelve atrás en los menús, el stick derecho mueve la cámara y los botones táctiles se ocultan mientras se usa el mando (opción **Ocultar con mando**) |
+| HUD para móvil | 🚧 Radar arriba a la izquierda, HUD 1,3× y ayudas centradas; el bloque de reloj, arma, dinero y vida se puede acercar al borde derecho (**HUD →** en el editor) |
 | Scripts CLEO | 🚧 `.cs` de `<datos>/cleo`: textos, formato, hilos, `cleo_call`, archivos, `.ini`, audio (mp3, ogg, wav, también en 3D), GXT propios, parte de CLEO+ (modelos especiales, objetos de render, pools, tiempo) y teclas de PC con los botones extra del editor (sin acceso a la memoria del exe de PC) |
-| Mods | 🚧 Carpeta `<datos>/modloader` con la organización del ModLoader de PC: modelos, texturas, `.img`, archivos de datos y scripts `.cs`; lista de mods cargados en el botón **Mods** del editor de controles ([ver abajo](#mods)) |
+| Mods | 🚧 Carpeta `<datos>/modloader` con la organización del ModLoader de PC: modelos, texturas, `.img`, archivos de datos fusionados, ropa de CJ, sonidos, `main.scm` y scripts `.cs`; lista de mods cargados en el botón **Mods** del editor de controles ([ver abajo](#mods)) |
+| Límites ampliados | 🚧 Un limit adjuster integrado en el motor: más edificios, objetos, modelos y vehículos, y coches nuevos con su propio ID (por encima de 611) y su propio handling ([ver abajo](#límites)) |
+| Actualizaciones | 🚧 Al abrir el juego avisa si hay una versión nueva en Releases (como mucho una vez por hora; se puede omitir una versión) |
 | Calidad e informes | 🚧 Resolución de render (100–50 %) y límite de 30 o 60 FPS en el editor; tras un fallo, informe en GitHub Issues ya rellenado con el registro |
 
 Es una versión **en pruebas**; el APK de prueba está en [Releases](https://github.com/codepdbh/resa-android-evolved/releases). El detalle de cada hito, con sus límites, está en [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md).
@@ -33,9 +36,17 @@ Solo funcionan los mods de **archivos** y los **scripts CLEO**. Los plugins de W
 | --- | --- | --- |
 | Scripts CLEO | `<datos>/cleo/` | `.cs` y los `.cs`/`.csa` de los mods de ModLoader, con las órdenes de CLEO 4, IniFiles, AudioStreams y la parte común de CLEO+ y newOpcodes. Un script con una orden que falta se detiene y el botón **Mods** dice cuál |
 | Modelos y texturas | `<datos>/modloader/<mod>/` | `.dff`, `.txd`, `.col`, `.ifp`, `.rrr` y `.scm` sueltos, y los `.img` de los mods: reemplazan a los del juego |
-| Datos | `<datos>/modloader/<mod>/` | `handling.cfg`, `.ide`, `.ipl`, `.dat`, `.gxt`, `.zon`, `.grp`, `.fxp`, `.ped`: reemplazan al archivo del juego con el mismo nombre |
+| Datos que se fusionan | `<datos>/modloader/<mod>/` | `handling.cfg`, `.ide`, `carcols.dat`, `carmods.dat`, `weapon.dat`, `object.dat`, `pedstats.dat`, `melee.dat`, `surfinfo.dat`, `gta.dat`, `default.dat`...: sus líneas se suman a las del original, como en el ModLoader de PC, así que basta un mod que solo trae la línea de su coche |
+| Otros datos | `<datos>/modloader/<mod>/` | `.ipl`, `.gxt`, `.zon`, `.grp`, `.fxp`, `.ped`, `hud.txd`, `fonts.txd`...: reemplazan al archivo del juego con el mismo nombre |
+| Ropa de CJ | `<datos>/modloader/<mod>/` | las entradas de `player.img` |
+| Sonidos y radios | `<datos>/modloader/<mod>/` | un archivo con el nombre de uno de `audio/SFX` o `audio/streams` lo sustituye |
+| Script principal | `<datos>/modloader/<mod>/` | `main.scm` (por ejemplo, mods que corrigen misiones) |
 
-Cada mod va en su propia carpeta dentro de `modloader`, y se puede copiar tal cual la carpeta de un mod de PC. Si dos mods traen el mismo archivo, gana el de la carpeta que va antes por orden alfabético. Una carpeta que empieza por `_` queda desactivada. Tras añadir o quitar un mod hay que reiniciar el juego. El botón **Mods** de los ajustes del editor de controles lista lo que se cargó, y los scripts que se detuvieron con su motivo.
+Cada mod va en su propia carpeta dentro de `modloader`, y se puede copiar tal cual la carpeta de un mod de PC. Si un mod trae también un `.asi`, lo demás del mod se carga igual y el `.asi` aparece en la lista como no compatible. Un script CLEO de un mod que busca su `.ini` (u otro archivo) en la carpeta `cleo` lo encuentra también dentro de su propio mod. Si dos mods traen el mismo archivo, gana el de la carpeta que va antes por orden alfabético. Una carpeta que empieza por `_` queda desactivada. Tras añadir o quitar un mod hay que reiniciar el juego. El botón **Mods** de los ajustes del editor de controles lista lo que se cargó, y los scripts que se detuvieron con su motivo.
+
+### Límites
+
+El motor trae ampliados los límites que en PC necesitaban un limit adjuster (los `.asi` de PC como Open Limit Adjuster no hacen falta ni funcionan): edificios 25 000, objetos 1 000, modelos atómicos 20 000, modelos de colisión 20 000, efectos 2D 1 000, modelos de vehículo 500, y más memoria de streaming. Un mod puede añadir **coches nuevos** con un ID propio en su `vehicles.ide` (no solo reemplazar uno del juego): el coche usa su línea de `handling.cfg`, y el sonido y lo que no traiga lo toma de un vehículo del juego de su mismo tipo.
 
 ## Capturas
 

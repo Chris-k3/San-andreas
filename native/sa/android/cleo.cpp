@@ -45,6 +45,7 @@
 
 extern "C" const char *resa_carpeta_datos();
 void ResaModloaderScripts(std::vector<std::string> *salida);
+void ResaModloaderPlugins(std::vector<std::string> *salida);
 
 namespace cleo {
 
@@ -75,6 +76,7 @@ struct EstadoScript
     bool cleo;
     std::vector<Llamada> pila;
     std::string archivo;  // el archivo del que salio (para la lista de mods)
+    std::string ruta;     // y su ruta entera (los de un mod de modloader buscan sus .ini a su lado)
 };
 
 // ---- la lista de mods (<datos>/logs/mods.txt, que ensena MenuMods.java) ----
@@ -113,7 +115,11 @@ std::string CarpetaUsuario()
     return u ? u : resa_carpeta_datos();
 }
 
-// Una ruta de un script: relativa a la carpeta de 0A99 (la del juego al empezar); "cleo\x.cs" con barras de Windows
+static const EstadoScript *estadoActual;  // el script de la orden en curso (ResaCleoComando)
+
+// Una ruta de un script: relativa a la carpeta de 0A99 (la del juego al empezar); "cleo\x.cs" con barras de Windows.
+// Un script de un mod de modloader que pide un archivo que no esta ahi ("cleo\Busy Pedestrians.ini", issue #24) lo
+// busca tambien en su mod: a su lado y en la carpeta que contiene su carpeta cleo
 std::string Ruta(const char *nombre)
 {
     std::string n(nombre);
@@ -123,7 +129,18 @@ std::string Ruta(const char *nombre)
     if (!n.empty() && n[0] == '/')
         return n;
     std::string base = carpetaActual.empty() ? std::string(resa_carpeta_datos()) : carpetaActual;
-    return base + "/" + n;
+    std::string normal = base + "/" + n;
+    struct stat st;
+    if (estadoActual && estadoActual->ruta.find("/modloader/") != std::string::npos && stat(normal.c_str(), &st) != 0) {
+        std::string dir = estadoActual->ruta.substr(0, estadoActual->ruta.find_last_of('/'));
+        std::string sinCleo = n.size() > 5 && strncasecmp(n.c_str(), "cleo/", 5) == 0 ? n.substr(5) : n;
+        std::string padre = dir.substr(0, dir.find_last_of('/'));
+        const std::string intentos[] = {dir + "/" + sinCleo, padre + "/" + n, dir + "/" + n};
+        for (size_t i = 0; i < sizeof(intentos) / sizeof(intentos[0]); i++)
+            if (stat(intentos[i].c_str(), &st) == 0)
+                return intentos[i];
+    }
+    return normal;
 }
 
 // ---- asas: lo que en CLEO de PC eran punteros de 32 bits ----
@@ -354,6 +371,7 @@ CRunningScript *Arrancar(const std::string &ruta, bool hijo)
         e->cleo = true;
         e->pila.clear();
         e->archivo = base;
+        e->ruta = ruta;
     }
     info.arranques++;
     if (info.arranques <= 3)
@@ -398,6 +416,12 @@ void ArrancarCarpeta()
     ResaModloaderScripts(&deMods);
     for (size_t i = 0; i < deMods.size(); i++)
         Arrancar(deMods[i], false);
+    std::vector<std::string> plugins;
+    ResaModloaderPlugins(&plugins);
+    for (size_t i = 0; i < plugins.size(); i++) {
+        mods[plugins[i]].tipo = "plugin";
+        mods[plugins[i]].error = "plugin";
+    }
     if (!nombres.empty())
         LOG("cleo: %d scripts en %s", (int)nombres.size(), dir.c_str());
 }
@@ -667,6 +691,7 @@ bool ResaCleoComando(CRunningScript *s, Int32 orden, Int8 *r)
     if (orden < PRIMERA_ORDEN_CLEO)
         return false;
     *r = 0;
+    estadoActual = Estado(s);
     if (CleoAudio(s, orden, r) || CleoPlus(s, orden, r))
         return true;
     char t1[MAX_TEXTO], t2[MAX_TEXTO], t3[MAX_TEXTO];
