@@ -10,6 +10,7 @@
 #include "Weapons/WeaponInfo.h"
 #include "Core/Camera.h"
 #include "Control/script.h"
+#include "Core/ModelIds.h"
 
 // Los valores que lee MandoTactil.java (CONTEXTO_*)
 enum {
@@ -24,6 +25,8 @@ enum {
     CONTEXTO_AVION,
     CONTEXTO_TREN,
     CONTEXTO_CINEMATICA,
+    CONTEXTO_TANQUE,    // el Rhino: dispara con el canon (la torreta sigue a la camara)
+    CONTEXTO_BOMBEROS,  // camion de bomberos y SWAT: el canon de agua
 };
 
 extern "C" int resa_contexto_juego()
@@ -52,7 +55,13 @@ extern "C" int resa_contexto_juego()
         case VEHICLE_TYPE_HELI: return CONTEXTO_HELICOPTERO;
         case VEHICLE_TYPE_PLANE: return CONTEXTO_AVION;
         case VEHICLE_TYPE_TRAIN: return CONTEXTO_TREN;
-        default: return CONTEXTO_COCHE;
+        default:
+            switch (vehiculo->GetModelIndex()) {
+            case MODEL_RHINO: return CONTEXTO_TANQUE;
+            case MODEL_FIRETRUK:
+            case MODEL_SWATVAN: return CONTEXTO_BOMBEROS;
+            default: return CONTEXTO_COCHE;
+            }
         }
     }
     return ped->GetWeapon()->m_eWeaponType != WEAPONTYPE_UNARMED ? CONTEXTO_COMBATE : CONTEXTO_A_PIE;
@@ -79,6 +88,17 @@ extern "C" int resa_clase_arma()
     CPlayerPed *ped = FindPlayerPed();
     if (!ped)
         return CLASE_SIN_ARMA;
+    // en un vehiculo: 1 si lleva armas (el Hunter, el Seasparrow, el Hydra, el Rustler), para los botones de disparo
+    // del helicoptero y del avion
+    if (ped->m_nPedFlags.bInVehicle && ped->m_pMyVehicle) {
+        switch (ped->m_pMyVehicle->GetModelIndex()) {
+        case MODEL_HUNTER:
+        case MODEL_SEASPAR:
+        case MODEL_HYDRA:
+        case MODEL_RUSTLER: return 1;
+        default: return 0;
+        }
+    }
     eWeaponType tipo = ped->GetWeapon()->m_eWeaponType;
     switch (tipo) {
     case WEAPONTYPE_UNARMED:

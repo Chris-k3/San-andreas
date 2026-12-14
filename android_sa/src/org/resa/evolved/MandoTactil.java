@@ -77,6 +77,7 @@ final class MandoTactil extends View {
     // estado_juego.cpp: CONTEXTO_*
     private static final String[] DISPOSICIONES = {
         null, "on_foot", "combat", "car", "motorcycle", "bicycle", "boat", "helicopter", "plane", "train", "cutscenes",
+        "tank", "fire_engine",
     };
 
     // SDL_GameControllerButton; el juego los lee como un mando de PS2 por USB (window_sdl2.cpp, controllerButtons)
@@ -95,11 +96,21 @@ final class MandoTactil extends View {
         switch (accion) {
             // el menu de PC solo se abre con Esc del teclado (CPad::GetEscapeJustDown), no con Start
             case "pause": case "map": case "resume": return TECLA_ESC;
+            // en el aire, acelerar sube (helicoptero) o da potencia (avion) y frenar baja o la quita (CHeli, CPlane)
             case "sprint": case "accelerate": case "pedal": case "pedal_fast": case "confirm": case "skip_cutscene":
+            case "ascend": case "throttle_up":
                 return A;
-            case "jump": case "climb": case "brake": case "reverse": return X;
+            case "jump": case "climb": case "brake": case "reverse": case "descend": case "throttle_down": return X;
+            // el arma del vehiculo (CPad::GetCarGunFired): el canon del tanque, el agua de los bomberos, las del aire
             case "fire": case "melee": case "throw": case "photo": case "nitro": case "driveby": case "action":
+            case "aircraft_fire": case "water_spray":
                 return B;
+            case "aircraft_alt_fire": return L1;
+            // el tren de aterrizaje: R3, el clic del stick derecho (CPlane: ShockButtonRJustDown)
+            case "landing_gear": return R3;
+            // girar en el aire: mirar a la izquierda y a la derecha (CHeli: GetLookLeft, GetLookRight)
+            case "yaw_left": return ES_L2;
+            case "yaw_right": return ES_R2;
             case "enter_vehicle": case "exit_vehicle": case "back": case "cancel": return Y;
             case "crouch": case "horn": case "hydraulics": return L3;
             case "submission": return R3;
@@ -128,6 +139,11 @@ final class MandoTactil extends View {
                 return conjunto("near_vehicle", claseArma == CLASE_CUERPO_A_CUERPO ? "melee_weapon"
                     : claseArma == CLASE_LANZAR ? "throwable" : claseArma == CLASE_CAMARA ? "camera_tool" : "ranged");
             case "car": case "motorcycle": return conjunto("radio");
+            // las armas, solo en los que las llevan (nativeArma: 1 en un vehiculo armado)
+            case "helicopter": return claseArma == 1 ? conjunto("primary_tool", "secondary_tool") : conjunto();
+            case "plane":
+                return claseArma == 1 ? conjunto("primary_tool", "secondary_tool", "retractable_gear")
+                    : conjunto("retractable_gear");
             case "cutscenes": return conjunto("skippable");
             default: return conjunto();
         }
@@ -358,6 +374,8 @@ final class MandoTactil extends View {
                 case "camera": c.tipo = CAMARA; break;
                 default: c.tipo = BOTON;
             }
+            // la torreta del tanque y el canon de agua siguen a la camara: la camara tactil ya los mueve
+            if ("turret".equals(c.accion)) continue;
             c.boton = boton(c.accion);
             if (c.tipo == BOTON && c.boton == SIN_BOTON) continue;  // sin equivalente en el mando de PC (aun)
             // "release" pulsa al soltar el dedo; el salto de la bici no: el juego carga mientras se sostiene
@@ -1007,7 +1025,8 @@ final class MandoTactil extends View {
             } catch (UnsatisfiedLinkError e) { /* libmain.so aun no */ }
             String nombre = contexto > 0 && contexto < DISPOSICIONES.length ? DISPOSICIONES[contexto] : null;
             // con arma, la disposicion depende de su clase (el boton de ataque)
-            cambiar("combat".equals(nombre) ? nombre + "#" + clase : nombre);
+            cambiar("combat".equals(nombre) || "helicopter".equals(nombre) || "plane".equals(nombre)
+                ? nombre + "#" + clase : nombre);
             int hace = -1;
             try { nativeHud(hudDerecha); hace = nativePadHace(); } catch (UnsatisfiedLinkError e) { /* libmain.so aun no */ }
             boolean ocultar = ocultarConMando && !editando && hace >= 0 && ahora - hace > ultimoToqueMs;
