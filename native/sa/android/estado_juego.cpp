@@ -27,7 +27,29 @@ enum {
     CONTEXTO_CINEMATICA,
     CONTEXTO_TANQUE,    // el Rhino: dispara con el canon (la torreta sigue a la camara)
     CONTEXTO_BOMBEROS,  // camion de bomberos y SWAT: el canon de agua
+    CONTEXTO_LOWRIDER,  // el baile de los lowriders (LOWGAME): flechas que mueven los sticks
 };
+
+// El script del baile de los lowriders (LOWGAME, en la mision de Cesar y en los concursos) lee los sticks con
+// get_position_of_analogue_sticks mientras dura el baile (script6.cpp lo avisa aqui): hasta un rato despues de la
+// ultima lectura, el mando tactil pone sus flechas
+#include <strings.h>
+#include <time.h>
+
+static volatile long long lowriderMs;
+
+static long long AhoraMs()
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+void ResaScriptLeeSticks(const char *nombre)
+{
+    if (strncasecmp(nombre, "lowgame", 8) == 0)
+        lowriderMs = AhoraMs();
+}
 
 extern "C" int resa_contexto_juego()
 {
@@ -46,6 +68,8 @@ extern "C" int resa_contexto_juego()
     CPlayerPed *ped = FindPlayerPed();
     if (!ped)
         return CONTEXTO_NINGUNO;
+    if (lowriderMs && AhoraMs() - lowriderMs < 500)
+        return CONTEXTO_LOWRIDER;
     CVehicle *vehiculo = ped->m_nPedFlags.bInVehicle ? ped->m_pMyVehicle : NULL;
     if (vehiculo) {
         switch (vehiculo->GetVehicleType()) {

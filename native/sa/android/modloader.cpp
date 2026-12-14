@@ -72,7 +72,9 @@ struct InfoMod
 pthread_once_t preparado = PTHREAD_ONCE_INIT;
 std::map<std::string, std::string> sueltos;  // nombre en minusculas -> ruta del mod
 std::vector<std::string> scripts;
-std::vector<std::string> plugins;  // .asi/.dll/.cleo: de Windows (x86), no se cargan; solo se avisan
+std::vector<std::string> plugins;
+std::vector<std::string> inisGraficos;  // los resa_graficos.ini de los mods de graficos (graficos.cpp)
+std::vector<std::string> textosFxt;  // los .fxt de CLEO (cleo.cpp los lee con los de cleo/cleo_text)  // .asi/.dll/.cleo: de Windows (x86), no se cargan; solo se avisan
 std::map<std::string, InfoMod> infoMods;
 std::string imagen;  // relativa a la carpeta del juego, para AddImageToList; vacia si no hay
 std::map<std::string, std::vector<std::string> > fusiones;  // archivo de datos -> los de los mods (el que gana primero)
@@ -390,6 +392,18 @@ void Preparar()
             info.scripts++;
             continue;
         }
+        if (ext == "fxt") {
+            textosFxt.push_back(a.ruta);
+            continue;
+        }
+        // los mods de graficos (graficos.cpp): su .ini y sus shaders, que lee el .ini
+        if (a.nombre == "resa_graficos.ini") {
+            inisGraficos.push_back(a.ruta);
+            info.datos++;
+            continue;
+        }
+        if (ext == "frag" || ext == "vert" || ext == "glsl")
+            continue;
         if (ext == "asi" || ext == "dll" || ext == "cleo") {
             plugins.push_back(a.nombre);
             fprintf(stderr, "modloader: %s (mod %s) es un plugin de Windows (x86): no funciona en Android\n", a.nombre.c_str(), a.mod.c_str());
@@ -561,8 +575,22 @@ void ResaModloaderScripts(std::vector<std::string> *salida)
 {
     Asegurar();
     salida->insert(salida->end(), scripts.begin(), scripts.end());
-}
-
+}
+
+// cleo.cpp: los .fxt de los mods
+void ResaModloaderFxt(std::vector<std::string> *salida)
+{
+    Asegurar();
+    salida->insert(salida->end(), textosFxt.begin(), textosFxt.end());
+}
+
+// graficos.cpp: los resa_graficos.ini de los mods de graficos
+void ResaModloaderGraficos(std::vector<std::string> *salida)
+{
+    Asegurar();
+    salida->insert(salida->end(), inisGraficos.begin(), inisGraficos.end());
+}
+
 // cleo.cpp: los plugins de Windows de los mods, para la lista de mods
 void ResaModloaderPlugins(std::vector<std::string> *salida)
 {

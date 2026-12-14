@@ -20,6 +20,7 @@
 // del motor: el estado del juego y el ultimo archivo que no encontro (osw_linux.cpp, win32.cpp); weak por si faltan
 extern "C" unsigned resa_estado_juego() __attribute__((weak));
 extern "C" const char* resa_ultimo_no_encontrado() __attribute__((weak));
+extern "C" void resa_script_en_curso(char* texto, int tam) __attribute__((weak));
 
 int gtasa_main(int argc, char** argv);
 
@@ -120,6 +121,10 @@ void Fallo(int senal, siginfo_t* info, void* contexto) {
     const char* falta = resa_ultimo_no_encontrado ? resa_ultimo_no_encontrado() : nullptr;
     if (falta && falta[0]) {
         snprintf(t, sizeof(t), "  ultimo archivo que no se encontro: %s\n", falta);
+        Escribir(t);
+    }
+    if (resa_script_en_curso) {
+        resa_script_en_curso(t, sizeof(t));
         Escribir(t);
     }
     // donde se rompio: el contador de programa y la vuelta, del contexto de la senal (no dependen del desenrollado)

@@ -77,7 +77,7 @@ final class MandoTactil extends View {
     // estado_juego.cpp: CONTEXTO_*
     private static final String[] DISPOSICIONES = {
         null, "on_foot", "combat", "car", "motorcycle", "bicycle", "boat", "helicopter", "plane", "train", "cutscenes",
-        "tank", "fire_engine",
+        "tank", "fire_engine", "lowrider",
     };
 
     // SDL_GameControllerButton; el juego los lee como un mando de PS2 por USB (window_sdl2.cpp, controllerButtons)
@@ -87,7 +87,7 @@ final class MandoTactil extends View {
     private static final int EJE_LX = 0, EJE_LY = 1, EJE_RX = 2, EJE_RY = 3, GATILLO_L = 4, GATILLO_R = 5;
     // acciones que son un gatillo (L2, R2) o empujan el stick izquierdo, no un boton
     private static final int SIN_BOTON = -1, ES_L2 = -2, ES_R2 = -3, STICK_ADELANTE = -4, STICK_ATRAS = -5,
-        TECLA_ESC = -6;
+        TECLA_ESC = -6, STICKS_ARRIBA = -7, STICKS_ABAJO = -8, STICKS_IZQUIERDA = -9, STICKS_DERECHA = -10;
     // los gatillos en la mascara de un boton extra
     private static final int BIT_L2 = 1 << 20, BIT_R2 = 1 << 21;
 
@@ -126,6 +126,12 @@ final class MandoTactil extends View {
             case "weapon_next": case "target_next": return ES_R2;
             case "lean_forward": case "stoppie": case "hydraulics_up": return STICK_ADELANTE;
             case "lean_back": case "wheelie": case "hydraulics_down": return STICK_ATRAS;
+            // las flechas del baile de los lowriders: los dos sticks a fondo (el script los lee con
+            // get_position_of_analogue_sticks)
+            case "rhythm_up": return STICKS_ARRIBA;
+            case "rhythm_down": return STICKS_ABAJO;
+            case "rhythm_left": return STICKS_IZQUIERDA;
+            case "rhythm_right": return STICKS_DERECHA;
             default: return SIN_BOTON;
         }
     }
@@ -1074,6 +1080,10 @@ final class MandoTactil extends View {
                     case ES_R2: ejes[GATILLO_R] = 1; break;
                     case STICK_ADELANTE: ejes[EJE_LY] = -1; break;
                     case STICK_ATRAS: ejes[EJE_LY] = 1; break;
+                    case STICKS_ARRIBA: ejes[EJE_LY] = ejes[EJE_RY] = -1; break;
+                    case STICKS_ABAJO: ejes[EJE_LY] = ejes[EJE_RY] = 1; break;
+                    case STICKS_IZQUIERDA: ejes[EJE_LX] = ejes[EJE_RX] = -1; break;
+                    case STICKS_DERECHA: ejes[EJE_LX] = ejes[EJE_RX] = 1; break;
                     default: botones |= 1 << c.boton;
                 }
             }

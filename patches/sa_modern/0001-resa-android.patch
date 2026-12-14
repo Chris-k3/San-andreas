@@ -465,8 +465,18 @@ index 575c3dd..55456a7 100644
      Set(this);
      renderQueue->PrepareFor(size + 64);
      renderQueue->QueueCommand(rqIndexBufferUpdate);
+diff --git a/port/linux/renderer/RWMBR/SDK/rq/RQCommands.inl b/port/linux/renderer/RWMBR/SDK/rq/RQCommands.inl
+index 4cbdf9a..a3a2e49 100644
+--- a/port/linux/renderer/RWMBR/SDK/rq/RQCommands.inl
++++ b/port/linux/renderer/RWMBR/SDK/rq/RQCommands.inl
+@@ -88,3 +88,5 @@ RQCOMMAND(rqShutdown, 0)
+ RQCOMMAND(rqCleanup, 0)
+ // PC: the port's own
+ RQCOMMAND(rqTextureFromBackBuffer, sizeof(void *) + 32)
++// reSA: un pase de un mod de graficos (glue/resa_fx.h)
++RQCOMMAND(rqResaPostFx, 0)
 diff --git a/port/linux/renderer/RWMBR/SDK/rq/RenderQueue.cpp b/port/linux/renderer/RWMBR/SDK/rq/RenderQueue.cpp
-index 00da9a8..4af1f27 100644
+index 00da9a8..7a11490 100644
 --- a/port/linux/renderer/RWMBR/SDK/rq/RenderQueue.cpp
 +++ b/port/linux/renderer/RWMBR/SDK/rq/RenderQueue.cpp
 @@ -12,6 +12,7 @@
@@ -514,6 +524,32 @@ index 00da9a8..4af1f27 100644
          }
          bool processed = renderQueue->Process();
          if (renderQueue->flushQueue)
+@@ -295,3 +304,13 @@ void RQ_Command_rqCopy(char *&qData)
+     unsigned int size = RQ_PopFromQueue<unsigned int>(qData);
+     memcpy(destPtr, srcPtr, size);
+ }
++
++// reSA: un pase de un mod de graficos a la cola (glue/resa_fx.h; rqResaPostFx, de cada backend). Aqui y no en el
++// backend: los nombres de un backend llevan su prefijo (RQBackend.h), y el juego llama a este
++#include "../../../glue/resa_fx.h"
++extern "C" void resa_fx_encolar(const ResaFxDatos *datos)
++{
++    renderQueue->QueueCommand(rqResaPostFx);
++    renderQueue->QueueData(datos, sizeof(ResaFxDatos));
++    renderQueue->ApplyQueued();
++}
+diff --git a/port/linux/renderer/RWMBR/SDK/rq/RenderQueue.h b/port/linux/renderer/RWMBR/SDK/rq/RenderQueue.h
+index ffccb3b..f201510 100644
+--- a/port/linux/renderer/RWMBR/SDK/rq/RenderQueue.h
++++ b/port/linux/renderer/RWMBR/SDK/rq/RenderQueue.h
+@@ -76,6 +76,7 @@ enum RQCommand
+     rqShutdown,
+     rqCleanup,
+     rqTextureFromBackBuffer,  // PC: the camera's copy into a texture on the GPU (basprigl.cpp)
++    rqResaPostFx,  // reSA: un pase de un mod de graficos (glue/resa_fx.h)
+     RQC_MAX,
+ };
+ 
 diff --git a/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Misc.cpp b/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Misc.cpp
 index f93a5cc..b03992c 100644
 --- a/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Misc.cpp
@@ -585,10 +621,18 @@ index f93a5cc..b03992c 100644
  
      if (strstr(extensions, "GL_EXT_texture_filter_anisotropic"))
 diff --git a/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Texture.cpp b/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Texture.cpp
-index d1b734a..2db6608 100644
+index d1b734a..8d0e0c0 100644
 --- a/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Texture.cpp
 +++ b/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Texture.cpp
-@@ -18,6 +18,11 @@ void ATCConvertFromDXT5(int w, int h, void *data);
+@@ -6,6 +6,7 @@
+ #include "../../../../OSWrapper/OS_BASE/LIB/LIBArray.h"
+ #include "../../../../OSWrapper/OS_BASE/OS/OSSystem.h"
+ #include "../../../../glue/renderer_glue.h"  // PC: rqTextureFromBackBuffer
++#include "../../../../glue/resa_fx.h"  // reSA: rqResaPostFx
+ 
+ // defined in src/texdb/batexdb_runtime.cpp
+ bool IsLowSpecDevice();
+@@ -18,6 +19,11 @@ void ATCConvertFromDXT5(int w, int h, void *data);
  // defined in gl2toes2
  void wrapped_glCompressedTexImage2D(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height,
                                      GLsizei imageSize, const void *data);
@@ -600,7 +644,7 @@ index d1b734a..2db6608 100644
  
  struct ES2Resource
  {
-@@ -479,7 +484,28 @@ void RQ_Command_rqTextureMip(char *&qData)
+@@ -479,7 +485,28 @@ void RQ_Command_rqTextureMip(char *&qData)
                  int newSize = (RQMax((int)physX, 8) * RQMax((int)physY, 8) * 4 + 7) / 8;
                  size = newSize;
              }
@@ -629,6 +673,69 @@ index d1b734a..2db6608 100644
          }
      }
      else
+@@ -732,6 +759,33 @@ void RQ_Command_rqTextureFromBackBuffer(char *&qData)
+     glBindFramebuffer(GL_FRAMEBUFFER, currentTarget ? currentTarget->frameBuffer : ES2RenderTarget::backBuffer);
+ }
+ 
++// reSA: un pase de un mod de graficos (glue/resa_fx.h, encolado en RenderQueue.cpp): la imagen copiada a una
++// textura, como la de la camara (rqTextureFromBackBuffer), y el pase dibujado encima, en el framebuffer de antes
++
++extern bool invalidateActiveAttribs;  // RQES2Buffer.cpp
++
++void RQ_Command_rqResaPostFx(char *&qData)
++{
++    static GLuint copia;
++    ResaFxDatos datos = RQ_PopFromQueue<ResaFxDatos>(qData);
++    qData += ((sizeof(ResaFxDatos) + sizeof(unsigned int) - 1) & ~(sizeof(unsigned int) - 1)) - sizeof(ResaFxDatos);
++    if (!PortRendererCanBlit() || datos.ancho <= 0 || datos.alto <= 0)
++        return;
++    GLuint textura = resa_fx_textura(datos.ancho, datos.alto);
++    if (!textura)
++        return;
++    if (!copia)
++        glGenFramebuffers(1, &copia);
++    glBindFramebuffer(GL_FRAMEBUFFER, copia);
++    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, textura, 0);
++    PortRendererBlitFromBackBuffer(0, 0, datos.ancho, datos.alto, 0, 0, datos.ancho, datos.alto);
++    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
++    ES2RenderTarget::ResolveBackBuffer();
++    glBindFramebuffer(GL_FRAMEBUFFER, currentTarget ? currentTarget->frameBuffer : ES2RenderTarget::backBuffer);
++    resa_fx_dibujar(&datos, textura);
++    invalidateActiveAttribs = true;
++}
++
+ void RQ_Command_rqTargetViewport(char *&qData)
+ {
+     int x = RQ_PopFromQueue<int>(qData);
+diff --git a/port/linux/renderer/glue/resa_fx.h b/port/linux/renderer/glue/resa_fx.h
+new file mode 100644
+index 0000000..acfda4f
+--- /dev/null
++++ b/port/linux/renderer/glue/resa_fx.h
+@@ -0,0 +1,23 @@
++// reSA Android Evolved: los mods de graficos (native/sa/android/graficos.cpp y graficos_gl.cpp).
++//
++// El juego pide un pase (resa_fx_encolar, en el hilo del juego); la cola de render (rqResaPostFx, RQES2Texture.cpp)
++// copia la imagen a una textura y dibuja el pase encima con el shader del mod (resa_fx_dibujar, en el de OpenGL).
++#pragma once
++
++struct ResaFxDatos
++{
++    int pase;          // el numero del pase (graficos.cpp)
++    int ancho, alto;   // la imagen
++    float color1[4];   // los colores del filtro de color del juego (timecyc), de 0 a 1
++    float color2[4];
++    float clima[4];    // lluvia, bajo el agua, dia/noche (0 de dia, 1 de noche), niebla
++    float tiempo;      // segundos de juego
++    float param[8];    // los del .ini del pase
++};
++
++// hilo del juego: un pase a la cola de render
++extern "C" void resa_fx_encolar(const ResaFxDatos *datos);
++// hilo de OpenGL: la textura para la copia de la imagen, de ese tamano (creada o cambiada)
++extern "C" unsigned resa_fx_textura(int ancho, int alto);
++// hilo de OpenGL: el pase sobre el framebuffer enlazado, leyendo la textura; deja OpenGL como estaba
++extern "C" void resa_fx_dibujar(const ResaFxDatos *datos, unsigned textura);
 diff --git a/port/linux/renderer/glue/rwmbr_os.cpp b/port/linux/renderer/glue/rwmbr_os.cpp
 index 0fd9de2..3e24a53 100644
 --- a/port/linux/renderer/glue/rwmbr_os.cpp
@@ -755,10 +862,10 @@ index 6aceced..e9ca925 100644
      StreamingArray[NumPlayBackFiles++].pRecordingData = NULL;
      return NumPlayBackFiles - 1;
 diff --git a/src/Game/Control/script.cpp b/src/Game/Control/script.cpp
-index 645937e..c8ccaa2 100644
+index 645937e..43bd006 100644
 --- a/src/Game/Control/script.cpp
 +++ b/src/Game/Control/script.cpp
-@@ -2,6 +2,17 @@
+@@ -2,6 +2,32 @@
  #include "../Core/Camera.h"
  #include "script.h"
  #include "commands.h"
@@ -767,6 +874,21 @@ index 645937e..c8ccaa2 100644
 +// reSA Android Evolved: CLEO (native/sa/android/cleo.cpp)
 +class CRunningScript;
 +bool ResaCleoComando(CRunningScript *s, Int32 orden, Int8 *r);
++// reSA: el script y la orden en curso, para el informe de un fallo (native/sa/android/sdl_main.cpp)
++static CRunningScript *volatile resaScriptEnCurso;
++static volatile Int32 resaOrdenEnCurso;
++static UInt8 *volatile resaPCEnCurso;
++extern "C" void resa_script_en_curso(char *texto, int tam)
++{
++    CRunningScript *s = resaScriptEnCurso;
++    if (!s) {
++        texto[0] = 0;
++        return;
++    }
++    UInt8 *base = s->BaseAddressOfThisScript ? s->BaseAddressOfThisScript : CTheScripts::ScriptSpace;
++    snprintf(texto, tam, "  script %.8s, orden %04X en %ld\n", s->ScriptName, (unsigned)resaOrdenEnCurso,
++             (long)(resaPCEnCurso - base));
++}
 +void ResaCleoOlvidar(CRunningScript *s);
 +void ResaCleoReiniciar();
 +void ResaCleoProcesar();
@@ -776,7 +898,7 @@ index 645937e..c8ccaa2 100644
  #include "../Animation/CutsceneMgr.h"
  #include "../Audio/AudioEngine.h"
  #include "carctrl.h"
-@@ -1280,6 +1291,10 @@ void CRunningScript::Init()
+@@ -1280,6 +1306,10 @@ void CRunningScript::Init()
  {
      UInt16 loop;
  
@@ -787,7 +909,7 @@ index 645937e..c8ccaa2 100644
      strcpy(ScriptName, "noname");
  
      BaseAddressOfThisScript = NULL;
-@@ -3547,6 +3562,9 @@ void CTheScripts::Init()
+@@ -3547,6 +3577,9 @@ void CTheScripts::Init()
      // calls the empty Flush. PC's script.obj has both copies (Flush's at 4634f0, Init's at 4650e0), so this unit called
      // Init (the call is inferred from those copies)
      CDecisionMakerTypes::GetDecisionMakerTypes()->Init();
@@ -797,11 +919,15 @@ index 645937e..c8ccaa2 100644
  }
  
  
-@@ -3963,6 +3981,14 @@ Int8 CRunningScript::ProcessOneCommand()
+@@ -3963,6 +3996,18 @@ Int8 CRunningScript::ProcessOneCommand()
      // a command's start. That script ends here as TERMINATE_THIS_SCRIPT ends it, with a line on stderr. (Android
      // sends 2700 and up to its last handler, which has its 2700-2704; a command a handler doesn't have returns -1
      // there and here, and the script carries on next frame)
 +#ifdef __ANDROID__
++    // reSA: el script y la orden en curso, para el informe de un fallo (resa_script_en_curso)
++    resaScriptEnCurso = this;
++    resaOrdenEnCurso = CurrentCommand;
++    resaPCEnCurso = PCPointer - 2;
 +    // las ordenes de CLEO (0A8C en adelante) en los scripts de la carpeta cleo
 +    {
 +        Int8 ResultadoCleo;
@@ -812,7 +938,7 @@ index 645937e..c8ccaa2 100644
      if (CurrentCommand >= NUM_COMMANDS_PER_PROCESS_FUNCTION *
                                (Int16)(sizeof(processCommandFuncs) / sizeof(processCommandFuncs[0])))
      {
-@@ -4036,6 +4062,10 @@ void CTheScripts::Process()
+@@ -4036,6 +4081,10 @@ void CTheScripts::Process()
      if (CReplay::Mode == REPLAY_MODE_PLAYBACK)
          return;
  
@@ -870,6 +996,36 @@ index 320fe79..a36326b 100644
      if (pFirstPed->m_nPedFlags.bInVehicle && pFirstPed->m_pMyVehicle)
          FirstCharPos = pFirstPed->m_pMyVehicle->GetPosition();
      else
+diff --git a/src/Game/Control/script6.cpp b/src/Game/Control/script6.cpp
+index 2133b56..9950beb 100644
+--- a/src/Game/Control/script6.cpp
++++ b/src/Game/Control/script6.cpp
+@@ -994,6 +994,13 @@ Int8 CRunningScript::ProcessCommands1100To1199(Int32 CurrCommand)
+     case COMMAND_GET_POSITION_OF_ANALOGUE_STICKS:
+         CollectParameters(1);
+         pPad = CPad::GetPad(ScriptParams[0]);
++#ifdef __ANDROID__
++        {
++            // reSA: el baile de los lowriders pone sus flechas en el mando tactil (native/sa/android/estado_juego.cpp)
++            void ResaScriptLeeSticks(const char *nombre);
++            ResaScriptLeeSticks(ScriptName);
++        }
++#endif
+         ScriptParams[0] = pPad->NewState.LeftStickX;
+         ScriptParams[1] = pPad->NewState.LeftStickY;
+         ScriptParams[2] = pPad->NewState.RightStickX;
+diff --git a/src/Game/Core/Camera.h b/src/Game/Core/Camera.h
+index a6bed61..0d541d2 100644
+--- a/src/Game/Core/Camera.h
++++ b/src/Game/Core/Camera.h
+@@ -1016,6 +1016,7 @@ public:
+     CVector FindCamFrontVector();
+     bool IsSphereVisible2d(const CVector &, float, const CMatrix *);
+     int32 GetFadeTimeLeftMS();
++    float ResaFloatingFade() const { return m_fFloatingFade; }  // reSA: CLEO+ 0EC7 (get_fade_alpha)
+     bool RayCastForNastyCollisionRightAboveCar(CVector *, CVector *);
+     bool IsCamShakeScriptRunning();
+     bool IsFOVScriptRunning();
 diff --git a/src/Game/Core/FileLoader_overlay.cpp b/src/Game/Core/FileLoader_overlay.cpp
 index 0e14515..c8b420c 100644
 --- a/src/Game/Core/FileLoader_overlay.cpp
@@ -1579,10 +1735,10 @@ index e15fc75..018330b 100644
  class CVehicle;
  
 diff --git a/src/Game/Renderer/Draw.cpp b/src/Game/Renderer/Draw.cpp
-index b982fa8..d65b708 100644
+index b982fa8..2515acc 100644
 --- a/src/Game/Renderer/Draw.cpp
 +++ b/src/Game/Renderer/Draw.cpp
-@@ -35,8 +35,9 @@ float CDraw::CalculateAspectRatio()
+@@ -35,11 +35,23 @@ float CDraw::CalculateAspectRatio()
      {
          // both arms are the same, but the original still reads m_WideScreenOn on this path, which only identical arms
          // give (CCamera::AvoidTheGeometry has identical arms on m_PrefsUseWideScreen, docs/symptoms 2026-11-09-0313)
@@ -1594,6 +1750,51 @@ index b982fa8..d65b708 100644
          else
              ms_fAspectRatio = WIDESCREEN_ASPECTRATIO;
      }
++#ifdef __ANDROID__
++    // reSA (#38): sin la opcion panoramica, PC daba 4:3 fijo, que en una pantalla de movil estira la imagen a lo
++    // ancho. Aqui tambien es la relacion real; con las franjas negras de las escenas, la misma proporcion que PC
++    // quita a su 4:3 (5:4 sobre 4:3)
++    else if (RsGlobal.screenWidth > 0 && RsGlobal.screenHeight > 0)
++    {
++        ms_fAspectRatio = (float)RsGlobal.screenWidth / (float)RsGlobal.screenHeight;
++        if (TheCamera.m_WideScreenOn)
++            ms_fAspectRatio *= WIDESCREEN_BORDERS_ASPECTRATIO / DEFAULT_ASPECTRATIO;
++    }
++#endif
+     else
+     {
+         if (TheCamera.m_WideScreenOn)
+diff --git a/src/Game/Renderer/PostEffects.cpp b/src/Game/Renderer/PostEffects.cpp
+index 318b17d..a9247c1 100644
+--- a/src/Game/Renderer/PostEffects.cpp
++++ b/src/Game/Renderer/PostEffects.cpp
+@@ -677,7 +677,13 @@ void CPostEffects::Render()
+     col2.green = MAX(MIN(col2.green, 255.0f), 0.0f);
+     col2.blue = MAX(MIN(col2.blue, 255.0f), 0.0f);
+ 
++#ifdef __ANDROID__
++    // reSA: un mod de graficos puede poner su filtro de color (native/sa/android/graficos.cpp)
++    bool ResaGraficosFiltroColor(RwRGBA c1, RwRGBA c2);
++    if (m_bColorEnable && !ResaGraficosFiltroColor(col, col2))
++#else
+     if (m_bColorEnable)
++#endif
+         ColourFilter(col, col2);
+ 
+     if (m_bDarknessFilter && !m_bNightVision && !m_bInfraredVision)
+@@ -853,6 +859,12 @@ void CPostEffects::Render()
+     if (m_bCCTV)
+         CCTV();
+ 
++#ifdef __ANDROID__
++    // reSA: los pases finales de los mods de graficos, antes del HUD (native/sa/android/graficos.cpp)
++    void ResaGraficosFinal(RwRGBA c1, RwRGBA c2);
++    ResaGraficosFinal(col, col2);
++#endif
++
+     static bool8 m_SavePhotoInGallery;
+     static bool8 done_wait_one_frame;
+     if (CWeapon::ms_bTakePhoto && FrontEndMenuManager.m_field5f)
 diff --git a/src/Game/Renderer/streaming.cpp b/src/Game/Renderer/streaming.cpp
 index 06b0509..33c0491 100644
 --- a/src/Game/Renderer/streaming.cpp

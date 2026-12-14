@@ -106,12 +106,15 @@ set_property(SOURCE ${SA_MODERN}/port/linux/platform/osw_linux.cpp DIRECTORY ${S
 target_sources(gta_sa PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/android/sdl_main.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/android/mando_tactil.cpp ${CMAKE_CURRENT_SOURCE_DIR}/android/estado_juego.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/android/cleo.cpp ${CMAKE_CURRENT_SOURCE_DIR}/android/cleo_audio.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/android/cleo_plus.cpp ${CMAKE_CURRENT_SOURCE_DIR}/android/modloader.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/android/modloader_fusion.cpp)
+  ${CMAKE_CURRENT_SOURCE_DIR}/android/cleo_plus.cpp ${CMAKE_CURRENT_SOURCE_DIR}/android/cleo_plus_mas.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/android/modloader.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/android/modloader_fusion.cpp ${CMAKE_CURRENT_SOURCE_DIR}/android/graficos.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/android/graficos_gl.cpp)
 # el estado del juego para el mando tactil se lee con las cabeceras del juego
 set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/android/estado_juego.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/android/cleo.cpp ${CMAKE_CURRENT_SOURCE_DIR}/android/cleo_audio.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/android/cleo_plus.cpp TARGET_DIRECTORY gta_sa PROPERTIES INCLUDE_DIRECTORIES
+  ${CMAKE_CURRENT_SOURCE_DIR}/android/cleo_plus.cpp ${CMAKE_CURRENT_SOURCE_DIR}/android/cleo_plus_mas.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/android/graficos.cpp TARGET_DIRECTORY gta_sa PROPERTIES INCLUDE_DIRECTORIES
                             ${SA_MODERN}/src/Game)
 
 # El ejecutable gta_sa como libmain.so: SDLActivity la carga y llama a SDL_main (la main() del juego con SDL_main.h)

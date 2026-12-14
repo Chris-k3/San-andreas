@@ -18,3 +18,6 @@ local.properties
 
 # Diseño de botones de assets/new dessing: no se publica (el APK lo toma al compilar en local)
 /assets/new dessing/
+
+# mods de PC para pruebas locales (binarios de terceros: no se suben)
+MODS/

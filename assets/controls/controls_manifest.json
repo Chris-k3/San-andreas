@@ -2574,6 +2574,54 @@
       "mapping_status": "engine_agnostic"
     },
     {
+      "id": "rhythm_up",
+      "label": "Arriba (baile lowrider)",
+      "icon": "up",
+      "contexts": [
+        "lowrider"
+      ],
+      "input_type": "digital",
+      "behavior": "hold",
+      "editable": true,
+      "mapping_status": "engine_agnostic"
+    },
+    {
+      "id": "rhythm_down",
+      "label": "Abajo (baile lowrider)",
+      "icon": "down",
+      "contexts": [
+        "lowrider"
+      ],
+      "input_type": "digital",
+      "behavior": "hold",
+      "editable": true,
+      "mapping_status": "engine_agnostic"
+    },
+    {
+      "id": "rhythm_left",
+      "label": "Izquierda (baile lowrider)",
+      "icon": "left",
+      "contexts": [
+        "lowrider"
+      ],
+      "input_type": "digital",
+      "behavior": "hold",
+      "editable": true,
+      "mapping_status": "engine_agnostic"
+    },
+    {
+      "id": "rhythm_right",
+      "label": "Derecha (baile lowrider)",
+      "icon": "right",
+      "contexts": [
+        "lowrider"
+      ],
+      "input_type": "digital",
+      "behavior": "hold",
+      "editable": true,
+      "mapping_status": "engine_agnostic"
+    },
+    {
       "id": "menu_up",
       "label": "Arriba",
       "icon": "up",
@@ -2921,6 +2969,7 @@
     "forklift",
     "special_vehicle",
     "fire_engine",
+    "lowrider",
     "remote_ground",
     "remote_air",
     "minigames",

@@ -34,6 +34,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <stdint.h>
 #include <sys/stat.h>
 
 #include <algorithm>
@@ -46,6 +47,7 @@
 extern "C" const char *resa_carpeta_datos();
 void ResaModloaderScripts(std::vector<std::string> *salida);
 void ResaModloaderPlugins(std::vector<std::string> *salida);
+void ResaModloaderFxt(std::vector<std::string> *salida);
 
 namespace cleo {
 
@@ -313,6 +315,73 @@ const char *Duradero(const std::string &t)
 
 static std::map<std::string, std::string> gxt;
 
+// Los .fxt de CLEO 4: cleo/cleo_text/*.fxt y los .fxt de los mods de modloader, una linea por texto ("CLAVE texto";
+// las que empiezan por # o ; son comentarios). Los menus CLEO sacan de ahi todos sus textos: sin ellos salian vacios
+static std::map<std::string, std::string> fxt;
+
+static std::string Mayusculas(std::string t)
+{
+    for (size_t i = 0; i < t.size(); i++)
+        if (t[i] >= 'a' && t[i] <= 'z')
+            t[i] -= 'a' - 'A';
+    return t;
+}
+
+static int LeerFxt(const std::string &ruta)
+{
+    FILE *f = fopen(ruta.c_str(), "rb");
+    if (!f)
+        return 0;
+    int n = 0;
+    char linea[4096];
+    bool primera = true;
+    while (fgets(linea, sizeof(linea), f)) {
+        char *p = linea;
+        if (primera && (unsigned char)p[0] == 0xEF && (unsigned char)p[1] == 0xBB && (unsigned char)p[2] == 0xBF)
+            p += 3;  // la marca de UTF-8 del principio
+        primera = false;
+        size_t l = strlen(p);
+        while (l && (p[l - 1] == '\n' || p[l - 1] == '\r'))
+            p[--l] = 0;
+        while (*p == ' ' || *p == '\t')
+            p++;
+        if (!*p || *p == '#' || *p == ';' || (p[0] == '/' && p[1] == '/'))
+            continue;
+        char *fin = p;
+        while (*fin && *fin != ' ' && *fin != '\t')
+            fin++;
+        std::string clave(p, fin - p);
+        while (*fin == ' ' || *fin == '\t')
+            fin++;
+        fxt[Mayusculas(clave)] = fin;
+        n++;
+    }
+    fclose(f);
+    return n;
+}
+
+static void CargarFxt()
+{
+    fxt.clear();
+    std::vector<std::string> rutas;
+    std::string dir = std::string(resa_carpeta_datos()) + "/cleo/cleo_text";
+    DIR *d = opendir(dir.c_str());
+    for (struct dirent *e; d && (e = readdir(d)) != NULL;) {
+        const char *ext = strrchr(e->d_name, '.');
+        if (ext && strcasecmp(ext, ".fxt") == 0)
+            rutas.push_back(dir + "/" + e->d_name);
+    }
+    if (d)
+        closedir(d);
+    std::sort(rutas.begin(), rutas.end());
+    ResaModloaderFxt(&rutas);
+    int textos = 0;
+    for (size_t i = 0; i < rutas.size(); i++)
+        textos += LeerFxt(rutas[i]);
+    if (!rutas.empty())
+        LOG("cleo: %d textos de %d archivos .fxt", textos, (int)rutas.size());
+}
+
 // ---- arrancar los scripts de la carpeta ----
 
 UInt8 *LeerArchivo(const std::string &ruta, long *tam)
@@ -389,6 +458,7 @@ int Partidas()
 void ArrancarCarpeta()
 {
     partidas++;
+    CargarFxt();
     std::string dir = CarpetaCleo();
     DIR *d = opendir(dir.c_str());
     std::vector<std::string> nombres;
@@ -643,6 +713,7 @@ void ResaCleoReiniciar()
     modsEscrito.clear();
     CleoAudioReiniciar();
     CleoPlusReiniciar();
+    CleoPlusMasReiniciar();
 }
 
 // CTheScripts::Process, al principio: con la partida ya en marcha (cargada) se arrancan los de la carpeta
@@ -679,10 +750,103 @@ bool ResaCleoEsScript(CRunningScript *s)
 // CText::Get: los textos de 0ADF primero
 const char *ResaCleoTexto(const char *clave)
 {
-    if (gxt.empty())
+    if (!gxt.empty()) {
+        std::map<std::string, std::string>::iterator t = gxt.find(clave);
+        if (t != gxt.end())
+            return t->second.c_str();
+    }
+    if (fxt.empty())
         return NULL;
-    std::map<std::string, std::string>::iterator t = gxt.find(clave);
-    return t != gxt.end() ? t->second.c_str() : NULL;
+    std::map<std::string, std::string>::iterator t = fxt.find(Mayusculas(clave));
+    return t != fxt.end() ? t->second.c_str() : NULL;
+}
+
+// IntOperations: 0 and, 1 or, 2 xor, 4 resto, 5 desplazar a la derecha, 6 a la izquierda (el orden de 0B10-0B16 y
+// de 0B17-0B1D); el resto entre 0 y los desplazamientos fuera de 0..31 no cierran el juego como en PC: dan 0
+static Int32 OperacionEntera(int op, Int32 a, Int32 b)
+{
+    switch (op) {
+    case 0: return a & b;
+    case 1: return a | b;
+    case 2: return a ^ b;
+    case 4: return b == 0 || (a == INT32_MIN && b == -1) ? 0 : a % b;
+    case 5: return b < 0 || b > 31 ? (a < 0 ? -1 : 0) : a >> b;  // aritmetico, como el int de PC
+    case 6: return b < 0 || b > 31 ? 0 : (Int32)((UInt32)a << b);
+    default: return 0;
+    }
+}
+
+// ---- FileSystemOperations (el .cleo de PC): borrar, mover y copiar archivos y carpetas ----
+
+static bool BorrarCarpeta(const std::string &ruta, bool recursivo)
+{
+    if (recursivo) {
+        DIR *d = opendir(ruta.c_str());
+        if (!d)
+            return false;
+        while (struct dirent *e = readdir(d)) {
+            if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+                continue;
+            std::string hijo = ruta + "/" + e->d_name;
+            struct stat st;
+            if (lstat(hijo.c_str(), &st) != 0)
+                continue;
+            if (S_ISDIR(st.st_mode))
+                BorrarCarpeta(hijo, true);
+            else
+                unlink(hijo.c_str());
+        }
+        closedir(d);
+    }
+    return rmdir(ruta.c_str()) == 0;
+}
+
+static bool CopiarArchivo(const std::string &de, const std::string &a)
+{
+    FILE *f = fopen(de.c_str(), "rb");
+    if (!f)
+        return false;
+    FILE *g = fopen(a.c_str(), "wb");
+    if (!g) {
+        fclose(f);
+        return false;
+    }
+    char buf[16384];
+    size_t n;
+    bool bien = true;
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0)
+        if (fwrite(buf, 1, n, g) != n) {
+            bien = false;
+            break;
+        }
+    fclose(f);
+    return fclose(g) == 0 && bien;
+}
+
+static bool CopiarCarpeta(const std::string &de, const std::string &a)
+{
+    DIR *d = opendir(de.c_str());
+    if (!d)
+        return false;
+    if (mkdir(a.c_str(), 0775) != 0 && errno != EEXIST) {
+        closedir(d);
+        return false;
+    }
+    bool bien = true;
+    while (struct dirent *e = readdir(d)) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+            continue;
+        std::string origen = de + "/" + e->d_name, destino = a + "/" + e->d_name;
+        struct stat st;
+        if (stat(origen.c_str(), &st) != 0)
+            continue;
+        if (S_ISDIR(st.st_mode))
+            bien = CopiarCarpeta(origen, destino) && bien;
+        else
+            bien = CopiarArchivo(origen, destino) && bien;
+    }
+    closedir(d);
+    return bien;
 }
 
 // CRunningScript::ProcessOneCommand: las ordenes de CLEO. true si era una (resultado en *r)
@@ -692,7 +856,7 @@ bool ResaCleoComando(CRunningScript *s, Int32 orden, Int8 *r)
         return false;
     *r = 0;
     estadoActual = Estado(s);
-    if (CleoAudio(s, orden, r) || CleoPlus(s, orden, r))
+    if (CleoAudio(s, orden, r) || CleoPlus(s, orden, r) || CleoPlusMas(s, orden, r))
         return true;
     char t1[MAX_TEXTO], t2[MAX_TEXTO], t3[MAX_TEXTO];
     switch (orden) {
@@ -703,6 +867,37 @@ bool ResaCleoComando(CRunningScript *s, Int32 orden, Int8 *r)
         SaltarEnteros(s, 3);
         GuardarEntero(s, 0);
         return true;
+    // ---- IntOperations (el .cleo de PC): operaciones con bits y resto, sobre enteros ----
+    case 0x0B10: case 0x0B11: case 0x0B12: case 0x0B14: case 0x0B15: case 0x0B16: {  // c = a OP b
+        Int32 a = Entero(s), b = Entero(s);
+        GuardarEntero(s, OperacionEntera(orden - 0x0B10, a, b));
+        return true;
+    }
+    case 0x0B13: {  // b = NOT a
+        Int32 a = Entero(s);
+        GuardarEntero(s, ~a);
+        return true;
+    }
+    case 0x0B17: case 0x0B18: case 0x0B19: case 0x0B1B: case 0x0B1C: case 0x0B1D: {  // a OP= b
+        Int32 *var = s->GetPointerToScriptVariable(0);
+        Int32 b = Entero(s);
+        *var = OperacionEntera(orden - 0x0B17, *var, b);
+        return true;
+    }
+    case 0x0B1E: {  // sign_extend var bytes: el entero de 1 o 2 bytes de la variable, con su signo
+        Int32 *var = s->GetPointerToScriptVariable(0);
+        Int32 tam = Entero(s);
+        if (tam == 1)
+            *var = (Int8)*var;
+        else if (tam == 2)
+            *var = (Int16)*var;
+        return true;
+    }
+    case 0x0B1A: {  // a = NOT a
+        Int32 *var = s->GetPointerToScriptVariable(0);
+        *var = ~*var;
+        return true;
+    }
     case 0x0A8E: {  // a = b + c (enteros)
         Int32 a = Entero(s), b = Entero(s);
         GuardarEntero(s, a + b);
@@ -1187,6 +1382,33 @@ bool ResaCleoComando(CRunningScript *s, Int32 orden, Int8 *r)
     case 0x0AE5:  // create_directory "ruta"
         Texto(s, t1, sizeof(t1));
         s->UpdateCompareFlag(mkdir(Ruta(t1).c_str(), 0775) == 0 || errno == EEXIST);
+        return true;
+    case 0x0B00:  // delete_file "ruta"
+        Texto(s, t1, sizeof(t1));
+        s->UpdateCompareFlag(unlink(Ruta(t1).c_str()) == 0);
+        return true;
+    case 0x0B01: {  // delete_directory "ruta" recursivo
+        Texto(s, t1, sizeof(t1));
+        bool recursivo = Entero(s) != 0;
+        s->UpdateCompareFlag(BorrarCarpeta(Ruta(t1), recursivo));
+        return true;
+    }
+    case 0x0B02:    // move_file "de" "a"
+    case 0x0B03: {  // move_directory "de" "a"
+        Texto(s, t1, sizeof(t1));
+        Texto(s, t2, sizeof(t2));
+        s->UpdateCompareFlag(rename(Ruta(t1).c_str(), Ruta(t2).c_str()) == 0);
+        return true;
+    }
+    case 0x0B04:  // copy_file "de" "a"
+        Texto(s, t1, sizeof(t1));
+        Texto(s, t2, sizeof(t2));
+        s->UpdateCompareFlag(CopiarArchivo(Ruta(t1), Ruta(t2)));
+        return true;
+    case 0x0B05:  // copy_directory "de" "a"
+        Texto(s, t1, sizeof(t1));
+        Texto(s, t2, sizeof(t2));
+        s->UpdateCompareFlag(CopiarCarpeta(Ruta(t1), Ruta(t2)));
         return true;
     case 0x0AE6:    // find_first_file "mascara" -> h nombre
     case 0x0AE7: {  // find_next_file h -> nombre
