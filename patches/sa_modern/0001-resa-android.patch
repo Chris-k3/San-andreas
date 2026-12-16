@@ -1295,7 +1295,7 @@ index c66b04d..33c4d3c 100644
  #define HUD_PLAYERINFO_WANTED_STAR_SPACING 18.0f
  #define HUD_PLAYERINFO_WANTED_SCALE_X 0.605f
 diff --git a/src/Game/FrontEnd/Frontend.cpp b/src/Game/FrontEnd/Frontend.cpp
-index 715c6b5..631c30c 100644
+index 715c6b5..64e1e9b 100644
 --- a/src/Game/FrontEnd/Frontend.cpp
 +++ b/src/Game/FrontEnd/Frontend.cpp
 @@ -129,8 +129,14 @@ CMenuManager::CMenuManager()
@@ -1313,7 +1313,68 @@ index 715c6b5..631c30c 100644
      ListSelection = 0;
      m_MainMenu = true;
      MousePosX = WinMousePosX;
-@@ -3267,7 +3273,11 @@ void CMenuManager::SetDefaultPreferences(int8 ScreenToDefault)
+@@ -1932,7 +1938,12 @@ void CMenuManager::PrintMap()
+     // DrawStandardMenus' do
+     CFont::SetWrapx(RsGlobal.screenWidth - StretchX(10.0f));
+     CFont::SetRightJustifyWrap(StretchX(10.0f));
++#ifdef __ANDROID__
++    // reSA: la ayuda de abajo son teclas de PC; en el movil el mapa tiene sus botones (MandoTactil.java)
++    if (InOptionsMenu && m_field30 >= 0)
++#else
+     if (InOptionsMenu)
++#endif
+     {
+         if (m_field30 >= 0)
+             DisplayHelperText("FEH_MPB");
+@@ -2677,6 +2688,14 @@ void CMenuManager::AdditionalOptionInput(bool8 *pGoUpMenu, bool8 *pGoDownMenu)
+ 
+             FrontEndMenuManager.DisplayingMap = true;
+ 
++#ifdef __ANDROID__
++            // reSA: arrastrar, ampliar y marcar con los dedos (native/sa/android/estado_juego.cpp)
++            if (m_field30 < 0)
++            {
++                void ResaMapaTactil();
++                ResaMapaTactil();
++            }
++#endif
+             float map_limit_top, map_limit_bottom, map_limit_left, map_limit_right;
+             CalculateMapLimits(&map_limit_top, &map_limit_bottom, &map_limit_left, &map_limit_right);
+ 
+@@ -2781,7 +2800,12 @@ void CMenuManager::AdditionalOptionInput(bool8 *pGoUpMenu, bool8 *pGoDownMenu)
+                      MAP_PRESS_DUE(LastMapPress)) ||
+                     CPad::GetPad(CurrentPadInUse)->GetMsWheelBackward())
+                 {
+-                    if (NEW_MAP_SCALE > MAP_MIN_SCALE)
++#ifdef __ANDROID__
++                    const float MinScale = RESA_MAP_MIN_SCALE;
++#else
++                    const float MinScale = MAP_MIN_SCALE;
++#endif
++                    if (NEW_MAP_SCALE > MinScale)
+                     {
+                         NEW_MAP_SCALE -= MAP_ZOOM_STEP;
+                         if (CPad::GetPad(CurrentPadInUse)->GetMsWheelBackward())
+@@ -2792,7 +2816,7 @@ void CMenuManager::AdditionalOptionInput(bool8 *pGoUpMenu, bool8 *pGoDownMenu)
+                         MAP_OFFSET_Y -= amount_to_adjust_y;
+                     }
+                     else
+-                        NEW_MAP_SCALE = MAP_MIN_SCALE;
++                        NEW_MAP_SCALE = MinScale;
+                 }
+ 
+                 CRadar::TransformRealWorldPointToRadarSpace(radarPt, CVector2D(CVector(m_field70, m_field74, 0.0f)));
+@@ -3005,6 +3029,9 @@ void CMenuManager::AdditionalOptionInput(bool8 *pGoUpMenu, bool8 *pGoDownMenu)
+                     MAP_OFFSET_Y -= map_limit_top - max_n;
+                 if (map_limit_bottom < max_s)
+                     MAP_OFFSET_Y += max_s - map_limit_bottom;
++#ifdef __ANDROID__
++                ResaLimitarMapa();
++#endif
+ 
+                 if (m_field70 > RADAR_MAP_HALF_WIDTH)
+                     m_field70 = RADAR_MAP_HALF_WIDTH;
+@@ -3267,7 +3294,11 @@ void CMenuManager::SetDefaultPreferences(int8 ScreenToDefault)
          m_PrefsMipMap = true;
          m_PrefsAntiAliasing = 1;
          m_PrefsAntiAliasingDisp = 1;
@@ -1325,7 +1386,7 @@ index 715c6b5..631c30c 100644
          m_PrefsShowLegend = false;
          m_field24 = 0;
          m_PrefsResolutionDisp = m_PrefsResolution;
-@@ -3276,7 +3286,11 @@ void CMenuManager::SetDefaultPreferences(int8 ScreenToDefault)
+@@ -3276,7 +3307,11 @@ void CMenuManager::SetDefaultPreferences(int8 ScreenToDefault)
          m_PrefsShowSubtitles = false;
          break;
      case SCR_CONTROLLER_CONFIG_PC:
@@ -1337,6 +1398,61 @@ index 715c6b5..631c30c 100644
          MousePointerStateHelper.SetUpAndDownInverted(false);
          CVehicle::m_bEnableMouseSteering = false;
          CCamera::m_fMouseAccelHorzntl = MOUSE_ACCEL_DEFAULT;
+@@ -3302,6 +3337,32 @@ void CMenuManager::CalculateMapLimits(float *pTop, float *pBottom, float *pLeft,
+     *pRight = (MAP_OFFSET_X + NEW_MAP_SCALE);
+ }
+ 
++#ifdef __ANDROID__
++bool CMenuManager::ResaEnMapa()
++{
++    return m_field5c && !m_MainMenu && CurrentScreen == SCR_MAP && InOptionsMenu && m_field30 < 0;
++}
++
++// reSA: como los limites del final de AdditionalOptionInput, y con el mapa mas pequeno que la ventana, centrado
++void CMenuManager::ResaLimitarMapa()
++{
++    float top, bottom, left, right;
++    CalculateMapLimits(&top, &bottom, &left, &right);
++    if (right - left <= MAP_WINDOW_RIGHT - MAP_WINDOW_LEFT)
++        MAP_OFFSET_X = MAP_CENTRE_X;
++    else if (left > MAP_WINDOW_LEFT)
++        MAP_OFFSET_X -= left - MAP_WINDOW_LEFT;
++    else if (right < MAP_WINDOW_RIGHT)
++        MAP_OFFSET_X += MAP_WINDOW_RIGHT - right;
++    if (bottom - top <= MAP_WINDOW_BOTTOM - MAP_WINDOW_TOP)
++        MAP_OFFSET_Y = MAP_CENTRE_Y;
++    else if (top > MAP_WINDOW_TOP)
++        MAP_OFFSET_Y -= top - MAP_WINDOW_TOP;
++    else if (bottom < MAP_WINDOW_BOTTOM)
++        MAP_OFFSET_Y += MAP_WINDOW_BOTTOM - bottom;
++}
++#endif
++
+ bool8 CMenuManager::HasLanguageChanged()
+ {
+     if (m_previousLanguage != m_PrefsLanguage)
+diff --git a/src/Game/FrontEnd/Frontend.h b/src/Game/FrontEnd/Frontend.h
+index e3a2c5f..6f902e5 100644
+--- a/src/Game/FrontEnd/Frontend.h
++++ b/src/Game/FrontEnd/Frontend.h
+@@ -274,6 +274,8 @@ enum
+ #define MAP_CENTRE_X 320.0f  // real name unknown
+ #define MAP_CENTRE_Y 224.0f  // real name unknown
+ #define MAP_MIN_SCALE 300.0f  // real name unknown
++// reSA: hasta donde se aleja en Android, el mapa entero a la vista (la mitad del alto de la ventana: issue #39)
++#define RESA_MAP_MIN_SCALE 164.0f
+ #define MAP_MAX_SCALE 1100.0f  // real name unknown
+ #define MAP_ZOOM_STEP 7.0f  // real name unknown
+ #define MAP_ZOOM_STEP_WHEEL 21.0f  // real name unknown
+@@ -585,6 +587,8 @@ public:
+     void DoSettingsBeforeStartingAGame();
+     void AdditionalOptionInput(bool8 *pGoUpMenu, bool8 *pGoDownMenu);
+     void ProcessUserInput(bool8 GoDownMenu, bool8 GoUpMenu, bool8 EnterMenuOption, bool8 GoBackOneMenu, Int8 LeftRight);
++    bool ResaEnMapa();  // reSA: el mapa de la pausa a la vista, sin su menu de leyenda abierto
++    void ResaLimitarMapa();  // reSA: el mapa no deja huecos en su ventana, o se centra si es mas pequeno
+     float StretchX(float x);
+     float StretchY(float y);
+     void SwitchToNewScreen(Int8 newCurrentScreen);
 diff --git a/src/Game/FrontEnd/Frontend_PC.cpp b/src/Game/FrontEnd/Frontend_PC.cpp
 index 2fbb564..096bf68 100644
 --- a/src/Game/FrontEnd/Frontend_PC.cpp
@@ -1387,13 +1503,18 @@ index 2fbb564..096bf68 100644
          {
              switch (MouseInBounds)
 diff --git a/src/Game/FrontEnd/Radar.cpp b/src/Game/FrontEnd/Radar.cpp
-index 3368c7b..3f7ab50 100644
+index 3368c7b..a98027e 100644
 --- a/src/Game/FrontEnd/Radar.cpp
 +++ b/src/Game/FrontEnd/Radar.cpp
-@@ -44,6 +44,18 @@
+@@ -44,6 +44,23 @@
  #include <stdio.h>
  #include "../Core/ModelIds.h"
  
++// reSA: el mapa de la pausa se dibuja estirado a toda la pantalla (StretchX, StretchY), tambien donde el HUD tiene su
++// propia escala (abajo): lo que se coloca sobre el mapa (iconos, bandas, la cruz) usa la del mapa, o sale corrido
++#define MAPA_MULT_X ((float)RsGlobal.screenWidth / DEFAULT_HUD_WIDTH)
++#define MAPA_MULT_Y ((float)RsGlobal.screenHeight / DEFAULT_HUD_HEIGHT)
++
 +#ifdef __ANDROID__
 +// reSA (pantalla panoramica): el HUD sin estirar. Su ancho de 640 se escala al ancho 4:3 de la altura de la pantalla, no
 +// al de la pantalla entera: lo anclado a la derecha (HUD_RIGHT_X) sigue a la derecha y lo centrado (screenWidth / 2) en
@@ -1409,6 +1530,111 @@ index 3368c7b..3f7ab50 100644
  // The numbers left bare in this file (#4452) are Android's literals too: CRGBA colours and full alphas (255), the
  // shapes the comments at their functions explain (DrawRadarMask's corners, ShowRadarTraceWithHeight's arrows,
  // ClipRadarPoly's quads and the radar's corners as -1 to 1), CalculateBlipAlpha's fade (by 255 over 6 radar units, to
+@@ -645,14 +662,14 @@ void CRadar::LimitToMap(float *pXPos, float *pYPos)
+     else
+         limit_amount = FrontEndMenuManager.NEW_MAP_SCALE;
+ 
+-    if (*pXPos < (FrontEndMenuManager.MAP_OFFSET_X - limit_amount) * HUD_MULT_X)
+-        *pXPos = (FrontEndMenuManager.MAP_OFFSET_X - limit_amount) * HUD_MULT_X;
+-    if (*pXPos > (FrontEndMenuManager.MAP_OFFSET_X + limit_amount) * HUD_MULT_X)
+-        *pXPos = (FrontEndMenuManager.MAP_OFFSET_X + limit_amount) * HUD_MULT_X;
+-    if (*pYPos < (FrontEndMenuManager.MAP_OFFSET_Y - limit_amount) * HUD_MULT_Y)
+-        *pYPos = (FrontEndMenuManager.MAP_OFFSET_Y - limit_amount) * HUD_MULT_Y;
+-    if (*pYPos > HUD_MULT_Y * (limit_amount + FrontEndMenuManager.MAP_OFFSET_Y))
+-        *pYPos = HUD_MULT_Y * (limit_amount + FrontEndMenuManager.MAP_OFFSET_Y);
++    if (*pXPos < (FrontEndMenuManager.MAP_OFFSET_X - limit_amount) * MAPA_MULT_X)
++        *pXPos = (FrontEndMenuManager.MAP_OFFSET_X - limit_amount) * MAPA_MULT_X;
++    if (*pXPos > (FrontEndMenuManager.MAP_OFFSET_X + limit_amount) * MAPA_MULT_X)
++        *pXPos = (FrontEndMenuManager.MAP_OFFSET_X + limit_amount) * MAPA_MULT_X;
++    if (*pYPos < (FrontEndMenuManager.MAP_OFFSET_Y - limit_amount) * MAPA_MULT_Y)
++        *pYPos = (FrontEndMenuManager.MAP_OFFSET_Y - limit_amount) * MAPA_MULT_Y;
++    if (*pYPos > MAPA_MULT_Y * (limit_amount + FrontEndMenuManager.MAP_OFFSET_Y))
++        *pYPos = MAPA_MULT_Y * (limit_amount + FrontEndMenuManager.MAP_OFFSET_Y);
+ }
+ 
+ UInt8 CRadar::CalculateBlipAlpha(float AlphaMultiplier)
+@@ -1040,8 +1057,8 @@ void CRadar::ShowRadarTrace(float fXPos, float fYPos, UInt32 Size, UInt8 R, UInt
+ {
+     if (FrontEndMenuManager.DisplayingMap)
+     {
+-        fXPos = HUD_MULT_X * fXPos;
+-        fYPos = HUD_MULT_Y * fYPos;
++        fXPos = MAPA_MULT_X * fXPos;
++        fYPos = MAPA_MULT_Y * fYPos;
+         LimitToMap(&fXPos, &fYPos);
+     }
+ 
+@@ -1056,8 +1073,8 @@ void CRadar::ShowRadarTraceWithHeight(float fXPos, float fYPos, UInt32 Size, UIn
+ {
+     if (FrontEndMenuManager.DisplayingMap)
+     {
+-        fXPos = HUD_MULT_X * fXPos;
+-        fYPos = HUD_MULT_Y * fYPos;
++        fXPos = MAPA_MULT_X * fXPos;
++        fYPos = MAPA_MULT_Y * fYPos;
+         LimitToMap(&fXPos, &fYPos);
+     }
+ 
+@@ -1160,8 +1177,8 @@ void CRadar::DrawRotatingRadarSprite(CSprite2d *pSprite, float fXPos, float fYPo
+ {
+     if (FrontEndMenuManager.DisplayingMap)
+     {
+-        fXPos = HUD_MULT_X * fXPos;
+-        fYPos = HUD_MULT_Y * fYPos;
++        fXPos = MAPA_MULT_X * fXPos;
++        fYPos = MAPA_MULT_Y * fYPos;
+         LimitToMap(&fXPos, &fYPos);
+     }
+ 
+@@ -1554,10 +1571,10 @@ void CRadar::DrawAreaOnRadar(const CRect &rect, const CRGBA &rgba, bool bFullMap
+         TransformRadarPointToScreenSpace(sc[i], cliprd[i]);
+         if (FrontEndMenuManager.DisplayingMap)
+         {
+-            sc[i].x *= HUD_MULT_X;
+-            tc[i].x *= HUD_MULT_X;
+-            sc[i].y *= HUD_MULT_Y;
+-            tc[i].y *= HUD_MULT_Y;
++            sc[i].x *= MAPA_MULT_X;
++            tc[i].x *= MAPA_MULT_X;
++            sc[i].y *= MAPA_MULT_Y;
++            tc[i].y *= MAPA_MULT_Y;
+         }
+     }
+ 
+@@ -1751,8 +1768,8 @@ void CRadar::DrawRadarSprite(UInt16 SpriteID, float fXPos, float fYPos, UInt8 Al
+ {
+     if (FrontEndMenuManager.DisplayingMap)
+     {
+-        fXPos = HUD_MULT_X * fXPos;
+-        fYPos = HUD_MULT_Y * fYPos;
++        fXPos = MAPA_MULT_X * fXPos;
++        fYPos = MAPA_MULT_Y * fYPos;
+         LimitToMap(&fXPos, &fYPos);
+     }
+ 
+@@ -2569,9 +2586,9 @@ void CRadar::DrawBlips()
+     float PlayerHeading;
+     int32 nTrace;
+ 
+-    Int32 top = SCALE_HUD_Y(MAP_CURSOR_MOUSE_MARGIN);
++    Int32 top = (MAP_CURSOR_MOUSE_MARGIN * MAPA_MULT_Y);
+     Int32 bottom = HUD_BOTTOM_Y(MAP_CURSOR_MOUSE_MARGIN);
+-    Int32 left = SCALE_HUD_X(MAP_CURSOR_MOUSE_MARGIN);
++    Int32 left = (MAP_CURSOR_MOUSE_MARGIN * MAPA_MULT_X);
+     Int32 right = HUD_RIGHT_X(MAP_CURSOR_MOUSE_MARGIN);
+ 
+     SetupAirstripBlips();
+@@ -2610,8 +2627,8 @@ void CRadar::DrawBlips()
+             // resolution. screenPt is on the 640 x 448 screen here, but LimitToMap clamps a point on this one (its
+             // other callers scale theirs first), so at any other resolution the bounds were the wrong size for the
+             // point and moved the cross away from the place picked; its lines were 2 pixels wide at every resolution
+-            screenPt.x *= HUD_MULT_X;
+-            screenPt.y *= HUD_MULT_Y;
++            screenPt.x *= MAPA_MULT_X;
++            screenPt.y *= MAPA_MULT_Y;
+             LimitToMap(&screenPt.x, &screenPt.y);
+             CSprite2d::DrawRect(
+                 CRect(screenPt.x - SCALE_HUD_X(1.0f), 0.0f, screenPt.x + SCALE_HUD_X(1.0f), RsGlobal.screenHeight),
 diff --git a/src/Game/FrontEnd/Radar.h b/src/Game/FrontEnd/Radar.h
 index 6d17ec2..fd84bbf 100644
 --- a/src/Game/FrontEnd/Radar.h

@@ -77,7 +77,7 @@ final class MandoTactil extends View {
     // estado_juego.cpp: CONTEXTO_*
     private static final String[] DISPOSICIONES = {
         null, "on_foot", "combat", "car", "motorcycle", "bicycle", "boat", "helicopter", "plane", "train", "cutscenes",
-        "tank", "fire_engine", "lowrider",
+        "tank", "fire_engine", "lowrider", "map",
     };
 
     // SDL_GameControllerButton; el juego los lee como un mando de PS2 por USB (window_sdl2.cpp, controllerButtons)
@@ -87,7 +87,9 @@ final class MandoTactil extends View {
     private static final int EJE_LX = 0, EJE_LY = 1, EJE_RX = 2, EJE_RY = 3, GATILLO_L = 4, GATILLO_R = 5;
     // acciones que son un gatillo (L2, R2) o empujan el stick izquierdo, no un boton
     private static final int SIN_BOTON = -1, ES_L2 = -2, ES_R2 = -3, STICK_ADELANTE = -4, STICK_ATRAS = -5,
-        TECLA_ESC = -6, STICKS_ARRIBA = -7, STICKS_ABAJO = -8, STICKS_IZQUIERDA = -9, STICKS_DERECHA = -10;
+        TECLA_ESC = -6, STICKS_ARRIBA = -7, STICKS_ABAJO = -8, STICKS_IZQUIERDA = -9, STICKS_DERECHA = -10,
+        DERECHO_ARRIBA = -11, DERECHO_ABAJO = -12, DERECHO_IZQUIERDA = -13, DERECHO_DERECHA = -14, MAPA_ACERCAR = -15,
+        MAPA_ALEJAR = -16;
     // los gatillos en la mascara de un boton extra
     private static final int BIT_L2 = 1 << 20, BIT_R2 = 1 << 21;
 
@@ -124,8 +126,17 @@ final class MandoTactil extends View {
             case "negative_response": case "menu_left": return IZQUIERDA;
             case "weapon_previous": case "target_previous": return ES_L2;
             case "weapon_next": case "target_next": return ES_R2;
-            case "lean_forward": case "stoppie": case "hydraulics_up": return STICK_ADELANTE;
-            case "lean_back": case "wheelie": case "hydraulics_down": return STICK_ATRAS;
+            case "lean_forward": case "stoppie": return STICK_ADELANTE;
+            case "lean_back": case "wheelie": return STICK_ATRAS;
+            // la suspension hidraulica al conducir: el stick derecho (CAutomobile::HydraulicControl)
+            case "hydraulics_up": return DERECHO_ARRIBA;
+            case "hydraulics_down": return DERECHO_ABAJO;
+            case "hydraulics_left": return DERECHO_IZQUIERDA;
+            case "hydraulics_right": return DERECHO_DERECHA;
+            // el mapa de la pausa: la marca es el circulo (CMenuManager::AdditionalOptionInput)
+            case "map_marker": return B;
+            case "map_zoom_in": return MAPA_ACERCAR;
+            case "map_zoom_out": return MAPA_ALEJAR;
             // las flechas del baile de los lowriders: los dos sticks a fondo (el script los lee con
             // get_position_of_analogue_sticks)
             case "rhythm_up": return STICKS_ARRIBA;
@@ -144,7 +155,9 @@ final class MandoTactil extends View {
             case "combat":
                 return conjunto("near_vehicle", claseArma == CLASE_CUERPO_A_CUERPO ? "melee_weapon"
                     : claseArma == CLASE_LANZAR ? "throwable" : claseArma == CLASE_CAMARA ? "camera_tool" : "ranged");
-            case "car": case "motorcycle": return conjunto("radio");
+            // nativeArma: 2 en un coche con suspension hidraulica
+            case "car": return claseArma == 2 ? conjunto("radio", "suspension") : conjunto("radio");
+            case "motorcycle": return conjunto("radio");
             // las armas, solo en los que las llevan (nativeArma: 1 en un vehiculo armado)
             case "helicopter": return claseArma == 1 ? conjunto("primary_tool", "secondary_tool") : conjunto();
             case "plane":
@@ -467,13 +480,20 @@ final class MandoTactil extends View {
                 if ((c.tipo == STICK || c.tipo == STICK_DINAMICO) && c.puntero >= 0) { stickViejo = c; break; }
         int camaraVieja = nombre != null && !editando ? punteroCamara : -1;
         soltarTodo();
+        // un arrastre del menu a medias al pasar al mapa (o al juego): el boton del raton no se queda pulsado
+        if (ratonArrastrando) {
+            ratonArrastrando = false;
+            try { org.libsdl.app.SDLActivity.onNativeMouse(0, RATON_SOLTAR, ratonX, ratonY, false); }
+            catch (UnsatisfiedLinkError e) { /* SDL aun no */ }
+        }
+        mapaGesto = MAPA_NADA;
         if (nombre == null && editando) salirEditor();
         disposicion = nombre;
         try {
             controles = new ArrayList<>();
             if (nombre != null) {
                 controles.addAll(cargar(nombre));
-                if (!"cutscenes".equals(nombre)) controles.addAll(controlesExtra(base(nombre)));
+                if (!"cutscenes".equals(nombre) && !"map".equals(nombre)) controles.addAll(controlesExtra(base(nombre)));
             }
         } catch (Exception e) {
             Log.e("reSA", "mando tactil: disposicion " + nombre, e);
@@ -517,6 +537,11 @@ final class MandoTactil extends View {
         }
         if (disposicion == null) {
             raton(ev, accion);
+            return true;
+        }
+        if ("map".equals(disposicion)) {
+            mapa(ev, accion);
+            invalidate();
             return true;
         }
         switch (accion) {
@@ -607,6 +632,126 @@ final class MandoTactil extends View {
                     break;
             }
         } catch (UnsatisfiedLinkError e) { /* SDL aun no */ }
+    }
+
+    // ---- el mapa de la pausa: un dedo lo arrastra, dos hacen zoom y un toque pone la marca ahi (tocar la marca la
+    // quita); fuera del mapa el dedo sigue siendo el raton del menu (Atras). Las posiciones van en fracciones de la
+    // pantalla: el juego puede ir a otra resolucion (estado_juego.cpp, ResaMapaTactil) ----
+
+    static native void nativeMapa(float dx, float dy, float zoom, float cx, float cy);
+    static native void nativeMapaToque(float x, float y);
+
+    private static final int MAPA_NADA = 0, MAPA_ARRASTRAR = 1, MAPA_RATON = 2;
+    // la ventana del mapa en la pantalla de 640 x 448 del menu (Frontend.h, MAP_WINDOW_*)
+    private static final float MAPA_IZQ = 60 / 640f, MAPA_DER = 580 / 640f, MAPA_ARR = 60 / 448f, MAPA_ABA = 388 / 448f;
+    private int mapaGesto, mapaDedo1 = -1, mapaDedo2 = -1;
+    private float mapaX1, mapaY1, mapaX2, mapaY2, mapaInicioX, mapaInicioY;
+    private boolean mapaMovido;
+    private long mapaZoomMs;
+
+    private void mapa(MotionEvent ev, int accion) {
+        int i = ev.getActionIndex(), id = ev.getPointerId(i);
+        float x = ev.getX(i), y = ev.getY(i);
+        if (mapaGesto == MAPA_RATON) {
+            // un segundo dedo no cuenta: el raton es el primero
+            if (accion != MotionEvent.ACTION_POINTER_DOWN && accion != MotionEvent.ACTION_POINTER_UP) raton(ev, accion);
+            if (accion == MotionEvent.ACTION_UP || accion == MotionEvent.ACTION_CANCEL) mapaGesto = MAPA_NADA;
+            return;
+        }
+        switch (accion) {
+            case MotionEvent.ACTION_DOWN:
+            case MotionEvent.ACTION_POINTER_DOWN: {
+                boolean enBoton = botonEditar.contains(x, y);
+                for (Control c : controles) if (c.puntero < 0 && c.hit.contains(x, y)) enBoton = true;
+                if (enBoton) { bajar(id, x, y); break; }
+                if (mapaGesto == MAPA_ARRASTRAR) {
+                    if (mapaDedo2 < 0) {
+                        mapaDedo2 = id;
+                        mapaX2 = x;
+                        mapaY2 = y;
+                        mapaMovido = true;  // con dos dedos ya no es un toque
+                    }
+                    break;
+                }
+                float fx = x / getWidth(), fy = y / getHeight();
+                if (fx > MAPA_IZQ && fx < MAPA_DER && fy > MAPA_ARR && fy < MAPA_ABA) {
+                    mapaGesto = MAPA_ARRASTRAR;
+                    mapaDedo1 = id;
+                    mapaDedo2 = -1;
+                    mapaX1 = mapaInicioX = x;
+                    mapaY1 = mapaInicioY = y;
+                    mapaMovido = false;
+                } else if (accion == MotionEvent.ACTION_DOWN) {
+                    mapaGesto = MAPA_RATON;
+                    raton(ev, accion);
+                }
+                break;
+            }
+            case MotionEvent.ACTION_MOVE: {
+                if (mapaGesto != MAPA_ARRASTRAR) break;
+                int p1 = ev.findPointerIndex(mapaDedo1), p2 = mapaDedo2 < 0 ? -1 : ev.findPointerIndex(mapaDedo2);
+                if (p1 < 0) break;
+                float nx1 = ev.getX(p1), ny1 = ev.getY(p1);
+                if (p2 >= 0) {
+                    float nx2 = ev.getX(p2), ny2 = ev.getY(p2);
+                    float antes = (float) Math.hypot(mapaX2 - mapaX1, mapaY2 - mapaY1);
+                    float ahora = (float) Math.hypot(nx2 - nx1, ny2 - ny1);
+                    float minimo = 20 * escala;
+                    moverMapa((nx1 + nx2 - mapaX1 - mapaX2) / 2, (ny1 + ny2 - mapaY1 - mapaY2) / 2,
+                        antes > minimo && ahora > minimo ? ahora / antes : 1, (nx1 + nx2) / 2, (ny1 + ny2) / 2);
+                    mapaX2 = nx2;
+                    mapaY2 = ny2;
+                } else {
+                    if (!mapaMovido && Math.hypot(nx1 - mapaInicioX, ny1 - mapaInicioY) < 12 * escala) break;
+                    mapaMovido = true;
+                    moverMapa(nx1 - mapaX1, ny1 - mapaY1, 1, nx1, ny1);
+                }
+                mapaX1 = nx1;
+                mapaY1 = ny1;
+                break;
+            }
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_POINTER_UP:
+                subir(id);
+                if (mapaGesto != MAPA_ARRASTRAR) break;
+                if (id == mapaDedo2) {
+                    mapaDedo2 = -1;
+                } else if (id == mapaDedo1) {
+                    if (mapaDedo2 >= 0) {
+                        // sigue el otro dedo
+                        mapaDedo1 = mapaDedo2;
+                        mapaX1 = mapaX2;
+                        mapaY1 = mapaY2;
+                        mapaDedo2 = -1;
+                    } else {
+                        if (!mapaMovido) {
+                            vibrar();
+                            try { nativeMapaToque(x / getWidth(), y / getHeight()); }
+                            catch (UnsatisfiedLinkError e) { /* libmain.so aun no */ }
+                        }
+                        mapaGesto = MAPA_NADA;
+                    }
+                }
+                break;
+            case MotionEvent.ACTION_CANCEL:
+                soltarTodo();
+                mapaGesto = MAPA_NADA;
+                break;
+        }
+    }
+
+    private void moverMapa(float dx, float dy, float zoom, float cx, float cy) {
+        float w = Math.max(1, getWidth()), h = Math.max(1, getHeight());
+        try { nativeMapa(dx / w, dy / h, zoom, cx / w, cy / h); }
+        catch (UnsatisfiedLinkError e) { /* libmain.so aun no */ }
+    }
+
+    /** Los botones + y - del mapa, mientras se sostienen: 2,5 veces por segundo, sobre el centro. */
+    private void zoomMapa(boolean acercar, long ahora) {
+        float s = Math.min(50, Math.max(0, ahora - mapaZoomMs)) / 1000f;
+        mapaZoomMs = ahora;
+        float k = (float) Math.pow(2.5, s);
+        moverMapa(0, 0, acercar ? k : 1 / k, getWidth() / 2f, getHeight() / 2f);
     }
 
     private Control stickMovimiento() {
@@ -1030,8 +1175,8 @@ final class MandoTactil extends View {
                 if (idioma >= 0 && idioma != Textos.idioma) { Textos.idioma = idioma; invalidate(); }
             } catch (UnsatisfiedLinkError e) { /* libmain.so aun no */ }
             String nombre = contexto > 0 && contexto < DISPOSICIONES.length ? DISPOSICIONES[contexto] : null;
-            // con arma, la disposicion depende de su clase (el boton de ataque)
-            cambiar("combat".equals(nombre) || "helicopter".equals(nombre) || "plane".equals(nombre)
+            // con arma, la disposicion depende de su clase (el boton de ataque); el coche, de si lleva suspension hidraulica
+            cambiar("combat".equals(nombre) || "car".equals(nombre) || "helicopter".equals(nombre) || "plane".equals(nombre)
                 ? nombre + "#" + clase : nombre);
             int hace = -1;
             try { nativeHud(hudDerecha); hace = nativePadHace(); } catch (UnsatisfiedLinkError e) { /* libmain.so aun no */ }
@@ -1040,7 +1185,7 @@ final class MandoTactil extends View {
         }
         Arrays.fill(ejes, 0);
         int botones = 0, apagar = 0, dx = 0, dy = 0;
-        boolean apuntando = false, raton = camaraTactil;
+        boolean apuntando = false, raton = camaraTactil, flechas = false;  // flechas: unas mueven el stick derecho
         if (!editando) {
             for (Control c : controles) {
                 if (c.tipo == STICK || c.tipo == STICK_DINAMICO) {
@@ -1080,10 +1225,16 @@ final class MandoTactil extends View {
                     case ES_R2: ejes[GATILLO_R] = 1; break;
                     case STICK_ADELANTE: ejes[EJE_LY] = -1; break;
                     case STICK_ATRAS: ejes[EJE_LY] = 1; break;
-                    case STICKS_ARRIBA: ejes[EJE_LY] = ejes[EJE_RY] = -1; break;
-                    case STICKS_ABAJO: ejes[EJE_LY] = ejes[EJE_RY] = 1; break;
-                    case STICKS_IZQUIERDA: ejes[EJE_LX] = ejes[EJE_RX] = -1; break;
-                    case STICKS_DERECHA: ejes[EJE_LX] = ejes[EJE_RX] = 1; break;
+                    case STICKS_ARRIBA: ejes[EJE_LY] = ejes[EJE_RY] = -1; flechas = true; break;
+                    case STICKS_ABAJO: ejes[EJE_LY] = ejes[EJE_RY] = 1; flechas = true; break;
+                    case STICKS_IZQUIERDA: ejes[EJE_LX] = ejes[EJE_RX] = -1; flechas = true; break;
+                    case STICKS_DERECHA: ejes[EJE_LX] = ejes[EJE_RX] = 1; flechas = true; break;
+                    case DERECHO_ARRIBA: ejes[EJE_RY] = -1; flechas = true; break;
+                    case DERECHO_ABAJO: ejes[EJE_RY] = 1; flechas = true; break;
+                    case DERECHO_IZQUIERDA: ejes[EJE_RX] = -1; flechas = true; break;
+                    case DERECHO_DERECHA: ejes[EJE_RX] = 1; flechas = true; break;
+                    case MAPA_ACERCAR: zoomMapa(true, ahora); break;
+                    case MAPA_ALEJAR: zoomMapa(false, ahora); break;
                     default: botones |= 1 << c.boton;
                 }
             }
@@ -1099,7 +1250,8 @@ final class MandoTactil extends View {
                 dy = (int) restoY;
                 restoX -= dx;
                 restoY -= dy;
-            } else {
+            } else if (!flechas) {
+                // (con unas flechas pulsadas el stick derecho es suyo: la camara no se lo quita)
                 float k = 0.09f * sensibilidad / Math.max(1, escala);
                 ejes[EJE_RX] = limitar(camaraDX * k, -1, 1);
                 ejes[EJE_RY] = limitar(camaraDY * k, -1, 1);
