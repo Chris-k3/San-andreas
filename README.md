@@ -96,5 +96,6 @@ ctest --test-dir .build/desktop -C Debug --output-on-failure
 - [SilentPatch](https://github.com/CookiePLMonster/SilentPatch) (MIT), integrado en ReSA.
 - Tipografía [Inter](https://rsms.me/inter/) (SIL Open Font License).
 - [minimp3](https://github.com/lieff/minimp3) (CC0), para el audio de los scripts CLEO.
+- [pl_mpeg](https://github.com/phoboslab/pl_mpeg) (MIT), para los vídeos de la intro.
 
 Grand Theft Auto y San Andreas son marcas de Take-Two Interactive Software. Este proyecto no está respaldado ni aprobado por ellos.

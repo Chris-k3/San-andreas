@@ -234,6 +234,7 @@ void ResaMapaTactil()
 #include <stdio.h>
 #include <time.h>
 #include "skeleton/skeleton.h"
+#include "Renderer/Streaming.h"
 
 static volatile float gFps;
 
@@ -270,7 +271,8 @@ extern "C" void resa_fotograma()
         inicio = ahora;
         if (ahora - ultimoLog >= 10000) {
             ultimoLog = ahora;
-            fprintf(stderr, "fps: %.1f (%dx%d)\n", gFps, RsGlobal.screenWidth, RsGlobal.screenHeight);
+            fprintf(stderr, "fps: %.1f (%dx%d), streaming %d MB\n", gFps, RsGlobal.screenWidth, RsGlobal.screenHeight,
+                    (int)(CStreaming::ResaMemoriaUsada() / (1024 * 1024)));
         }
     }
 }

@@ -5,6 +5,7 @@ Código ajeno que usa el port de Android, con su licencia. El motor (`engine/`) 
 | Componente | Dónde | Licencia | Uso |
 |---|---|---|---|
 | [sse2neon](https://github.com/DLTcollab/sse2neon) | `engine/resa/source/port/terceros/sse2neon.h` | MIT (aviso dentro de la cabecera) | Traduce los intrínsecos SSE (`_mm_*`) a NEON, para que las variantes SSE de RenderWare y D3DX9 compilen en ARM64. |
+| [pl_mpeg](https://github.com/phoboslab/pl_mpeg) | `native/sa/android/terceros/pl_mpeg/pl_mpeg.h` | MIT (`LICENSE` en la misma carpeta) | Decodifica los vídeos de la intro (`Logo.mpg` y `GTAtitles.mpg`). |
 | [librw](https://github.com/aap/librw) | `upstream/librw` (solo consulta) | MIT | Referencia para la función fija en GLSL y los formatos de textura de la emulación de D3D9 sobre GLES3. Si se copia código, su aviso irá aquí y en el archivo copiado. |
 | zlib 1.1.3 | `engine/resa/libs/zlib-1.1.3` | Licencia zlib | Compresión de RenderWare y libpng (la misma versión que lleva el exe). Va dentro de `libresa.so`. |
 | libpng 1.0.12 | `engine/resa/libs/libpng-1.0.12` | Licencia libpng | PNG de RenderWare (`rtpng`). Va dentro de `libresa.so`. |

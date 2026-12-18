@@ -527,6 +527,8 @@ final class MandoTactil extends View {
 
     @Override public boolean onTouchEvent(MotionEvent ev) {
         if (manifiesto == null) return false;
+        // un raton de verdad no es un dedo (issue #48): en juego sigue hacia SDL, que lo lleva al juego
+        if (!editando && disposicion != null && ev.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE) return false;
         int accion = ev.getActionMasked();
         ultimoToqueMs = System.currentTimeMillis();
         if (ocultos) { ocultos = false; invalidate(); }

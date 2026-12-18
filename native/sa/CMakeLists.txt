@@ -92,10 +92,15 @@ else()
 endif()
 set(GTASA_PORT_VULKAN "off" CACHE STRING "" FORCE)
 set(GTASA_PORT_MOVIES "null" CACHE STRING "" FORCE)
+# los videos de inicio (Logo.mpg, GTAtitles.mpg) con pl_mpeg, sin FFmpeg
+set(GTASA_PORT_MOVIE_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/android/videos.cpp)
 set(GTASA_PORT_USERTRACKS "null" CACHE STRING "" FORCE)
 # FindPkgConfig propio (cmake/): que pkg_check_modules no anule las dependencias ya resueltas arriba
 list(PREPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 add_subdirectory(${SA_MODERN}/port/linux sa EXCLUDE_FROM_ALL)
+
+set_property(SOURCE ${GTASA_PORT_MOVIE_SOURCE} DIRECTORY ${SA_MODERN}/port/linux APPEND PROPERTY INCLUDE_DIRECTORIES
+             ${SA_MODERN}/port/linux)
 
 # Pegamento de Android: SDL_main llama a la main() del port (compilada como gtasa_main), y las cabeceras que Bionic no
 # tiene en la API 26 (execinfo.h) van delante de las del sistema
