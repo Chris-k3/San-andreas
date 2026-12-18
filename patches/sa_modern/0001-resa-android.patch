@@ -263,7 +263,7 @@ index 0791b9d..c7aaf03 100644
  #else
      cookie_io_functions_t functions = {TextRead, NULL, TextSeek, TextClose};
 diff --git a/port/linux/platform/window_sdl2.cpp b/port/linux/platform/window_sdl2.cpp
-index e7d288f..dd98da4 100644
+index e7d288f..959539f 100644
 --- a/port/linux/platform/window_sdl2.cpp
 +++ b/port/linux/platform/window_sdl2.cpp
 @@ -414,6 +414,19 @@ const char *NotAGameController(int index)
@@ -307,46 +307,7 @@ index e7d288f..dd98da4 100644
      if (getenv("GTASA_PORT_TRACE")) {
          fprintf(stderr, "SDL2: desktop %dx%d, %d display modes; the game's:", desktop.w, desktop.h, total);
          for (int i = 0; i < count; i++)
-@@ -1017,6 +1041,14 @@ void PortWindowKeepAlive(const char *where)
-     NotePump(where);
- }
- 
-+#ifdef __ANDROID__
-+// reSA: cuando se toco por ultima vez algo que no es la pantalla: un mando fisico (ResaLeerFisico), un teclado o un raton
-+// (#48). MandoTactil.java esconde los botones mientras se juega con ello (nativePadHace)
-+static unsigned int resaFisicoUltimo;
-+
-+static void ResaUsaTecladoORaton() { resaFisicoUltimo = SDL_GetTicks(); }
-+#endif
-+
- bool PortWindowPollEvent(PortEvent *event)
- {
-     NotePump("MessageLoop");
-@@ -1057,8 +1089,23 @@ bool PortWindowPollEvent(PortEvent *event)
-             event->type = PORT_EVENT_KEY;
-             event->down = sdl.type == SDL_KEYDOWN;
-             event->key = TranslateKey(sdl.key.keysym);
-+#ifdef __ANDROID__
-+            if (sdl.key.keysym.sym != SDLK_AC_BACK)
-+                ResaUsaTecladoORaton();
-+#endif
-             return true;
-+#ifdef __ANDROID__
-+        case SDL_MOUSEBUTTONDOWN:
-+            if (sdl.button.which != SDL_TOUCH_MOUSEID && SDL_GetRelativeMouseMode())
-+                ResaUsaTecladoORaton();
-+            break;
-+#endif
-         case SDL_MOUSEMOTION: {
-+#ifdef __ANDROID__
-+            // en juego (raton relativo): en los menus el dedo llega tambien como raton (MandoTactil.raton)
-+            if (sdl.motion.which != SDL_TOUCH_MOUSEID && SDL_GetRelativeMouseMode())
-+                ResaUsaTecladoORaton();
-+#endif
-             // WM_MOUSEMOVE's position is in the client area, which on PC is the mode's size
-             event->type = PORT_EVENT_MOUSE_MOVE;
-             event->x = sdl.motion.x;
-@@ -1166,9 +1213,22 @@ void PortWindowHoldMouse(bool hold)
+@@ -1166,9 +1190,22 @@ void PortWindowHoldMouse(bool hold)
      UpdateRelativeMouse();
  }
  
@@ -369,7 +330,7 @@ index e7d288f..dd98da4 100644
      state->wheel = wheelSinceRead;
      wheelSinceRead = 0;
      memset(state->buttons, 0, sizeof(state->buttons));
-@@ -1205,6 +1265,20 @@ int PortPadEnumerate()
+@@ -1205,6 +1242,20 @@ int PortPadEnumerate()
                  SDL_JoystickGetProduct(pad.joystick), JoystickTypeName(SDL_JoystickGetType(pad.joystick)),
                  pad.controller ? "a game controller" : "a joystick");
      }
@@ -390,7 +351,7 @@ index e7d288f..dd98da4 100644
      return (int)pads.size();
  }
  
-@@ -1236,7 +1310,102 @@ bool PortPadGetInfo(int index, PortPadInfo *info)
+@@ -1236,7 +1287,103 @@ bool PortPadGetInfo(int index, PortPadInfo *info)
      return true;
  }
  
@@ -412,7 +373,7 @@ index e7d288f..dd98da4 100644
 +// fisico (Bluetooth o USB) juega a la vez que la pantalla, sea cual sea el orden en que Android los anuncie. Los botones
 +// se suman; de cada eje, el mas empujado, si pasa de un margen (un dispositivo que no es mando de verdad, como un
 +// control remoto, no mueve a CJ con su ruido)
- bool PortPadGetState(int index, PortPadState *state)
++bool PortPadGetState(int index, PortPadState *state)
 +{
 +    if (!LeerPad(index, state))
 +        return false;
@@ -444,6 +405,7 @@ index e7d288f..dd98da4 100644
 +// stick derecho (la camara deja de ser raton: estado_juego.cpp) y cuando se toco por ultima vez (MandoTactil.java
 +// esconde los botones mientras se juega con el)
 +static int resaFisicoStart, resaFisicoB, resaFisicoDerecho;
++static unsigned int resaFisicoUltimo;
 +
 +extern "C" void resa_pad_fisico(int *start, int *b, int *derecho)
 +{
@@ -488,7 +450,7 @@ index e7d288f..dd98da4 100644
 +
 +static bool LeerPad(int index, PortPadState *state)
 +#else
-+bool PortPadGetState(int index, PortPadState *state)
+ bool PortPadGetState(int index, PortPadState *state)
 +#endif
  {
      memset(state, 0, sizeof(*state));
@@ -1591,7 +1553,7 @@ index e3a2c5f..6f902e5 100644
      float StretchY(float y);
      void SwitchToNewScreen(Int8 newCurrentScreen);
 diff --git a/src/Game/FrontEnd/Frontend_PC.cpp b/src/Game/FrontEnd/Frontend_PC.cpp
-index 2fbb564..3e87f00 100644
+index 2fbb564..6b09322 100644
 --- a/src/Game/FrontEnd/Frontend_PC.cpp
 +++ b/src/Game/FrontEnd/Frontend_PC.cpp
 @@ -297,7 +297,12 @@ void CMenuManager::LoadSettings()
@@ -1650,24 +1612,35 @@ index 2fbb564..3e87f00 100644
      if (level == 8)
          return "8x";
      if (level == 16)
-@@ -685,6 +710,16 @@ bool8 CMenuManager::ProcessPCMenuOptions(int8 LeftRight, bool8 EnterMenuOption)
-         if (!EnterMenuOption)
-         {
-             ChangeAntiAliasingLevel(LeftRight > 0 ? 1 : -1);  // with the port's levels after PC's
+@@ -682,6 +707,19 @@ bool8 CMenuManager::ProcessPCMenuOptions(int8 LeftRight, bool8 EnterMenuOption)
+         }
+         break;
+     case MENUOPT_ANTIALIASING:
 +#ifdef __ANDROID__
-+            // reSA (#6): se aplica al cambiarlo. PC espera a Intro, que con el dedo no hay, y al salir de la opcion
-+            // volvia a OFF
++        // reSA (#6): un toque llega como Intro, sin izquierda ni derecha, y el de PC solo aplica entonces lo elegido con
++        // las flechas. Aqui un toque pasa al siguiente nivel, como el limite de cuadros, y se aplica al cambiarlo
++        {
++            ChangeAntiAliasingLevel(LeftRight < 0 ? -1 : 1);
 +            m_PrefsAntiAliasing = m_PrefsAntiAliasingDisp;
 +            SetFxaaSetting(m_PrefsAntiAliasing == ANTIALIASING_FXAA_LEVEL);
 +            RwD3D9ChangeMultiSamplingLevels(m_PrefsAntiAliasing);
 +            fprintf(stderr, "antialiasing: nivel %d (la GPU tiene hasta %u)\n", m_PrefsAntiAliasing,
 +                    (unsigned)RwD3D9EngineGetMaxMultiSamplingLevels());
 +            SaveSettings();
-+#endif
-         }
-         else if (m_PrefsAntiAliasingDisp != m_PrefsAntiAliasing)
++        }
++#else
+         if (!EnterMenuOption)
          {
-@@ -2514,6 +2549,26 @@ void CMenuManager::UserInput()
+             ChangeAntiAliasingLevel(LeftRight > 0 ? 1 : -1);  // with the port's levels after PC's
+@@ -694,6 +732,7 @@ bool8 CMenuManager::ProcessPCMenuOptions(int8 LeftRight, bool8 EnterMenuOption)
+             CSettings__SetCurrentVideoMode(m_PrefsResolution);
+             SaveSettings();
+         }
++#endif
+         break;
+     case MENUOPT_FX_QUALITY:
+         if (g_fx.GetFxQuality() == FX_QUALITY_VERY_HIGH)
+@@ -2514,6 +2553,26 @@ void CMenuManager::UserInput()
              }
          }
  

@@ -278,6 +278,11 @@ final class MandoTactil extends View {
     // con un mando fisico (Bluetooth o USB) en las manos, los botones no se pintan hasta que se toque la pantalla
     private boolean ocultarConMando, ocultos;
     private long ultimoToqueMs;
+    private static long ultimoTecladoMs;
+
+    /** Un teclado o un raton de verdad (SaActivity): tambien esconden los botones (issue #48). Se mira en los eventos de
+     *  Android porque los de SDL incluyen los que generan el propio juego y esta capa. */
+    static void usaTecladoORaton() { ultimoTecladoMs = System.currentTimeMillis(); }
     static native int nativePadHace();
     // el bloque del HUD de arriba a la derecha (reloj, arma, dinero, vida) hacia el borde, 0..1 (issue #41)
     private float hudDerecha;
@@ -1182,7 +1187,8 @@ final class MandoTactil extends View {
                 ? nombre + "#" + clase : nombre);
             int hace = -1;
             try { nativeHud(hudDerecha); hace = nativePadHace(); } catch (UnsatisfiedLinkError e) { /* libmain.so aun no */ }
-            boolean ocultar = ocultarConMando && !editando && hace >= 0 && ahora - hace > ultimoToqueMs;
+            boolean ocultar = ocultarConMando && !editando
+                && Math.max(hace >= 0 ? ahora - hace : 0, ultimoTecladoMs) > ultimoToqueMs;
             if (ocultar != ocultos) { ocultos = ocultar; invalidate(); }
         }
         Arrays.fill(ejes, 0);
