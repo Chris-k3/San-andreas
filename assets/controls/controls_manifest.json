@@ -1674,7 +1674,7 @@
     },
     {
       "id": "hydraulics",
-      "label": "Activar suspensión",
+      "label": "Subir o bajar la suspensión",
       "icon": "hydraulics",
       "contexts": [
         "car"
@@ -2066,8 +2066,8 @@
     },
     {
       "id": "hydraulics_up",
-      "label": "Elevar suspensión",
-      "icon": "ascend",
+      "label": "Suspensión adelante",
+      "icon": "up",
       "contexts": [
         "car"
       ],
@@ -2078,8 +2078,8 @@
     },
     {
       "id": "hydraulics_down",
-      "label": "Bajar suspensión",
-      "icon": "descend",
+      "label": "Suspensión atrás",
+      "icon": "down",
       "contexts": [
         "car"
       ],
@@ -2574,6 +2574,114 @@
       "mapping_status": "engine_agnostic"
     },
     {
+      "id": "rhythm_up",
+      "label": "Arriba (baile lowrider)",
+      "icon": "up",
+      "contexts": [
+        "lowrider"
+      ],
+      "input_type": "digital",
+      "behavior": "hold",
+      "editable": true,
+      "mapping_status": "engine_agnostic"
+    },
+    {
+      "id": "rhythm_down",
+      "label": "Abajo (baile lowrider)",
+      "icon": "down",
+      "contexts": [
+        "lowrider"
+      ],
+      "input_type": "digital",
+      "behavior": "hold",
+      "editable": true,
+      "mapping_status": "engine_agnostic"
+    },
+    {
+      "id": "rhythm_left",
+      "label": "Izquierda (baile lowrider)",
+      "icon": "left",
+      "contexts": [
+        "lowrider"
+      ],
+      "input_type": "digital",
+      "behavior": "hold",
+      "editable": true,
+      "mapping_status": "engine_agnostic"
+    },
+    {
+      "id": "rhythm_right",
+      "label": "Derecha (baile lowrider)",
+      "icon": "right",
+      "contexts": [
+        "lowrider"
+      ],
+      "input_type": "digital",
+      "behavior": "hold",
+      "editable": true,
+      "mapping_status": "engine_agnostic"
+    },
+    {
+      "id": "hydraulics_left",
+      "label": "Suspensión a la izquierda",
+      "icon": "left",
+      "contexts": [
+        "car"
+      ],
+      "input_type": "digital",
+      "behavior": "hold",
+      "editable": true,
+      "mapping_status": "engine_agnostic"
+    },
+    {
+      "id": "hydraulics_right",
+      "label": "Suspensión a la derecha",
+      "icon": "right",
+      "contexts": [
+        "car"
+      ],
+      "input_type": "digital",
+      "behavior": "hold",
+      "editable": true,
+      "mapping_status": "engine_agnostic"
+    },
+    {
+      "id": "map_marker",
+      "label": "Poner o quitar la marca",
+      "icon": "aim",
+      "contexts": [
+        "map"
+      ],
+      "input_type": "digital",
+      "behavior": "press",
+      "editable": true,
+      "mapping_status": "engine_agnostic"
+    },
+    {
+      "id": "map_zoom_in",
+      "label": "Acercar el mapa",
+      "icon": "zoom_in",
+      "contexts": [
+        "map"
+      ],
+      "input_type": "digital",
+      "behavior": "hold",
+      "editable": true,
+      "mapping_status": "engine_agnostic"
+    },
+    {
+      "id": "map_zoom_out",
+      "label": "Alejar el mapa",
+      "icon": "zoom_out",
+      "contexts": [
+        "map"
+      ],
+      "input_type": "digital",
+      "behavior": "hold",
+      "editable": true,
+      "mapping_status": "engine_agnostic"
+    },
+    {
       "id": "menu_up",
       "label": "Arriba",
       "icon": "up",
@@ -2921,6 +3029,8 @@
     "forklift",
     "special_vehicle",
     "fire_engine",
+    "lowrider",
+    "map",
     "remote_ground",
     "remote_air",
     "minigames",

@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "id": "lowrider",
+  "reference_height": 540,
+  "label": "Baile lowrider",
+  "controls": [
+    {
+      "action": "pause",
+      "anchor": "right",
+      "x": 61,
+      "y": 56,
+      "size": 46,
+      "hit": 54,
+      "widget": "button"
+    },
+    {
+      "action": "rhythm_up",
+      "anchor": "right",
+      "x": 160,
+      "y": 300,
+      "size": 72,
+      "hit": 84,
+      "widget": "button"
+    },
+    {
+      "action": "rhythm_down",
+      "anchor": "right",
+      "x": 160,
+      "y": 460,
+      "size": 72,
+      "hit": 84,
+      "widget": "button"
+    },
+    {
+      "action": "rhythm_left",
+      "anchor": "right",
+      "x": 240,
+      "y": 380,
+      "size": 72,
+      "hit": 84,
+      "widget": "button"
+    },
+    {
+      "action": "rhythm_right",
+      "anchor": "right",
+      "x": 80,
+      "y": 380,
+      "size": 72,
+      "hit": 84,
+      "widget": "button"
+    }
+  ]
+}

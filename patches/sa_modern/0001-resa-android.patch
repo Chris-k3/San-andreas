@@ -1,5 +1,5 @@
 diff --git a/port/linux/CMakeLists.txt b/port/linux/CMakeLists.txt
-index 18fd9ef..1764759 100644
+index 18fd9ef..02ef536 100644
 --- a/port/linux/CMakeLists.txt
 +++ b/port/linux/CMakeLists.txt
 @@ -57,6 +57,11 @@ elseif(GTASA_PORT_ARCH STREQUAL "aarch64")
@@ -14,6 +14,19 @@ index 18fd9ef..1764759 100644
  else()
    message(FATAL_ERROR "GTASA_PORT_ARCH is ${GTASA_PORT_ARCH}: i386, x86_64 or aarch64")
  endif()
+@@ -505,7 +510,11 @@ endif()
+ if(GTASA_PORT_MOVIES STREQUAL "ffmpeg" AND NOT FFMPEG_FOUND)
+   message(FATAL_ERROR "GTASA_PORT_MOVIES is ffmpeg, but the GL ES 2 renderer or an (i386) FFmpeg isn't found")
+ endif()
+-if(FFMPEG_FOUND)
++if(GTASA_PORT_MOVIE_SOURCE)
++  # another decoder's DirectShow, given by the project that adds this one (Android's: pl_mpeg)
++  set(MOVIE_SOURCE ${GTASA_PORT_MOVIE_SOURCE})
++  message(STATUS "Linux port: movies ${GTASA_PORT_MOVIE_SOURCE}")
++elseif(FFMPEG_FOUND)
+   set(MOVIE_SOURCE movie/dshow_ffmpeg.cpp)
+   # FFmpeg's headers are C99 and newer C++'s
+   set_property(SOURCE movie/dshow_ffmpeg.cpp APPEND PROPERTY COMPILE_OPTIONS -std=gnu++11)
 diff --git a/port/linux/include/gtasa_linux_compat.h b/port/linux/include/gtasa_linux_compat.h
 index a2fec1d..5533d70 100644
 --- a/port/linux/include/gtasa_linux_compat.h
@@ -27,6 +40,38 @@ index a2fec1d..5533d70 100644
  #error "The Linux port builds for i386 (-m32), x86-64 or aarch64 (GTASA_PORT_ARCH); the macOS port for x86-64 or arm64"
  #endif
  #if defined(__BYTE_ORDER__) && __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
+diff --git a/port/linux/platform/cdstream_linux.cpp b/port/linux/platform/cdstream_linux.cpp
+index 0fdefc7..ac8f1b5 100644
+--- a/port/linux/platform/cdstream_linux.cpp
++++ b/port/linux/platform/cdstream_linux.cpp
+@@ -137,6 +137,12 @@ void CdStreamShutdown()
+     channels = NULL;
+ }
+ 
++#ifdef __ANDROID__
++// reSA Android Evolved: el modloader (native/sa/android/modloader.cpp): el player.img con la ropa de los mods, y los
++// paquetes de sonido de audio/SFX que traiga un mod
++extern "C" const char *resa_modloader_sustituto(const char *ruta);
++#endif
++
+ int CdStreamOpen(const char *pFilename, bool)
+ {
+     int i;
+@@ -145,7 +151,13 @@ int CdStreamOpen(const char *pFilename, bool)
+             break;
+     if (i == MAX_CDIMAGES)
+         return 0;
+-    imageFiles[i] = open(ResolvePath(pFilename).c_str(), O_RDONLY);
++    std::string ruta = ResolvePath(pFilename);
++#ifdef __ANDROID__
++    const char *sustituto = resa_modloader_sustituto(ruta.c_str());
++    if (sustituto)
++        ruta = sustituto;
++#endif
++    imageFiles[i] = open(ruta.c_str(), O_RDONLY);
+     if (imageFiles[i] < 0)
+         return 0;
+     strncpy(gCdImageNames[i], pFilename, sizeof(gCdImageNames[i]) - 1);
 diff --git a/port/linux/platform/diagnostics.cpp b/port/linux/platform/diagnostics.cpp
 index b53d082..8b6caf6 100644
 --- a/port/linux/platform/diagnostics.cpp
@@ -129,10 +174,39 @@ index 56e8818..dbac34a 100644
                  }
                  if (rateTrace)
 diff --git a/port/linux/platform/win32.cpp b/port/linux/platform/win32.cpp
-index 0791b9d..352f952 100644
+index 0791b9d..c7aaf03 100644
 --- a/port/linux/platform/win32.cpp
 +++ b/port/linux/platform/win32.cpp
-@@ -848,7 +848,7 @@ static ssize_t TextRead(void *cookie, char *buffer, size_t size)
+@@ -22,6 +22,11 @@
+ #include <unistd.h>
+ #include <vector>
+ 
++#ifdef __ANDROID__
++// reSA Android Evolved: el modloader (native/sa/android/modloader.cpp) da el archivo de un mod que sustituye a ese
++extern "C" const char *resa_modloader_sustituto(const char *ruta);
++#endif
++
+ // the compat header's renames of the CRT's file calls are what this file implements
+ #undef fopen
+ #undef chdir
+@@ -402,7 +407,15 @@ HANDLE WINAPI CreateFileA(LPCSTR name, DWORD access, DWORD, LPSECURITY_ATTRIBUTE
+     int flags = (access & GENERIC_WRITE) ? ((access & GENERIC_READ) ? O_RDWR : O_WRONLY) : O_RDONLY;
+     if (disposition == CREATE_ALWAYS)
+         flags |= O_CREAT | O_TRUNC;
+-    int fd = open(ResolvePath(name).c_str(), flags, 0644);
++    std::string ruta = ResolvePath(name);
++#ifdef __ANDROID__
++    if (!(access & GENERIC_WRITE)) {
++        const char *sustituto = resa_modloader_sustituto(ruta.c_str());
++        if (sustituto)
++            ruta = sustituto;
++    }
++#endif
++    int fd = open(ruta.c_str(), flags, 0644);
+     if (fd < 0) {
+         int error = errno;
+         if (getenv("GTASA_PORT_TRACE"))
+@@ -848,7 +861,7 @@ static ssize_t TextRead(void *cookie, char *buffer, size_t size)
      return (ssize_t)out;
  }
  
@@ -141,7 +215,7 @@ index 0791b9d..352f952 100644
  // macOS has BSD's funopen where glibc has fopencookie (docs/macos-port.md#platform-layer)
  static int TextReadBSD(void *cookie, char *buffer, int size)
  {
-@@ -881,16 +881,45 @@ static int TextClose(void *cookie)
+@@ -881,16 +894,45 @@ static int TextClose(void *cookie)
      return result;
  }
  
@@ -189,10 +263,10 @@ index 0791b9d..352f952 100644
  #else
      cookie_io_functions_t functions = {TextRead, NULL, TextSeek, TextClose};
 diff --git a/port/linux/platform/window_sdl2.cpp b/port/linux/platform/window_sdl2.cpp
-index e7d288f..9ea59c2 100644
+index e7d288f..959539f 100644
 --- a/port/linux/platform/window_sdl2.cpp
 +++ b/port/linux/platform/window_sdl2.cpp
-@@ -414,6 +414,11 @@ const char *NotAGameController(int index)
+@@ -414,6 +414,19 @@ const char *NotAGameController(int index)
  {
      if (testPads && !SDL_JoystickIsVirtual(index))
          return "not a virtual pad ($GTASA_PORT_TEST_PAD)";
@@ -200,11 +274,19 @@ index e7d288f..9ea59c2 100644
 +    // reSA: Android da como mando sensores sin VID/PID (el lector de huellas, uinput-fpc); un mando de verdad los tiene
 +    if (SDL_JoystickGetDeviceVendor(index) == 0 && SDL_JoystickGetDeviceProduct(index) == 0)
 +        return "no VID/PID (an Android sensor such as the fingerprint reader)";
++    // reSA (#48): Android da tambien por mando las teclas multimedia de un teclado o un raton inalambrico ("Logitech USB
++    // Receiver Consumer Control") y los lectores de huellas de algunos Xiaomi ("uinput-fpc", "uinput-goodix")
++    if (const char *nombre = SDL_JoystickNameForIndex(index)) {
++        if (strstr(nombre, "Consumer Control") || strstr(nombre, "System Control"))
++            return "a keyboard's or mouse's control interface";
++        if (strncmp(nombre, "uinput-", 7) == 0)
++            return "an Android sensor (the fingerprint reader)";
++    }
 +#endif
      if (SDL_IsGameController(index))
          return NULL;
      if (SDL_JoystickGetDeviceType(index) != SDL_JOYSTICK_TYPE_UNKNOWN)
-@@ -574,9 +579,20 @@ int PortWindowGetVideoModes(PortVideoMode *modes, int maxModes)
+@@ -574,9 +587,20 @@ int PortWindowGetVideoModes(PortVideoMode *modes, int maxModes)
          if (SDL_GetDisplayMode(display, i, &mode) == 0)
              AddMode(modes, count, maxModes, mode.w, mode.h, mode.refresh_rate);
      }
@@ -225,7 +307,7 @@ index e7d288f..9ea59c2 100644
      if (getenv("GTASA_PORT_TRACE")) {
          fprintf(stderr, "SDL2: desktop %dx%d, %d display modes; the game's:", desktop.w, desktop.h, total);
          for (int i = 0; i < count; i++)
-@@ -1166,9 +1182,22 @@ void PortWindowHoldMouse(bool hold)
+@@ -1166,9 +1190,22 @@ void PortWindowHoldMouse(bool hold)
      UpdateRelativeMouse();
  }
  
@@ -248,7 +330,7 @@ index e7d288f..9ea59c2 100644
      state->wheel = wheelSinceRead;
      wheelSinceRead = 0;
      memset(state->buttons, 0, sizeof(state->buttons));
-@@ -1205,6 +1234,20 @@ int PortPadEnumerate()
+@@ -1205,6 +1242,20 @@ int PortPadEnumerate()
                  SDL_JoystickGetProduct(pad.joystick), JoystickTypeName(SDL_JoystickGetType(pad.joystick)),
                  pad.controller ? "a game controller" : "a joystick");
      }
@@ -269,29 +351,45 @@ index e7d288f..9ea59c2 100644
      return (int)pads.size();
  }
  
-@@ -1236,7 +1279,40 @@ bool PortPadGetInfo(int index, PortPadInfo *info)
+@@ -1236,7 +1287,103 @@ bool PortPadGetInfo(int index, PortPadInfo *info)
      return true;
  }
  
 +#ifdef __ANDROID__
 +static bool LeerPad(int index, PortPadState *state);
++static void ResaLeerFisico();
++
++// reSA (#35): los 16 botones del ultimo PortPadGetState(0), los del mando tactil y los de los fisicos por separado: cada
++// uno va con su asignacion (event.cpp, ResaBotonesDeMandos)
++static unsigned char resaBotonesTactil[16], resaBotonesFisico[16];
++
++extern "C" void resa_botones_por_mando(unsigned char *tactil, unsigned char *fisico)
++{
++    memcpy(tactil, resaBotonesTactil, sizeof(resaBotonesTactil));
++    memcpy(fisico, resaBotonesFisico, sizeof(resaBotonesFisico));
++}
 +
 +// reSA: el pad 0 es el mando tactil (PortPadEnumerate lo pone el primero), y a el se suman los demas mandos: un mando
 +// fisico (Bluetooth o USB) juega a la vez que la pantalla, sea cual sea el orden en que Android los anuncie. Los botones
 +// se suman; de cada eje, el mas empujado, si pasa de un margen (un dispositivo que no es mando de verdad, como un
 +// control remoto, no mueve a CJ con su ruido)
- bool PortPadGetState(int index, PortPadState *state)
++bool PortPadGetState(int index, PortPadState *state)
 +{
 +    if (!LeerPad(index, state))
 +        return false;
 +    if (index != 0)
 +        return true;
++    ResaLeerFisico();
++    memcpy(resaBotonesTactil, state->buttons, sizeof(resaBotonesTactil));
++    memset(resaBotonesFisico, 0, sizeof(resaBotonesFisico));
 +    for (int k = 1; k < (int)pads.size(); k++) {
 +        PortPadState otro;
 +        if (!pads[k].controller || !LeerPad(k, &otro))
 +            continue;
 +        for (int b = 0; b < PORT_PAD_BUTTONS; b++)
 +            state->buttons[b] |= otro.buttons[b];
++        for (int b = 0; b < (int)sizeof(resaBotonesFisico); b++)
++            resaBotonesFisico[b] |= otro.buttons[b];
 +        for (int e = 0; e < PORT_PAD_AXES; e++) {
 +            int v = otro.axes[e];
 +            if ((v > 8000 || v < -8000) && (v > 0 ? v : -v) > (state->axes[e] > 0 ? state->axes[e] : -state->axes[e]))
@@ -303,15 +401,113 @@ index e7d288f..9ea59c2 100644
 +    return true;
 +}
 +
++// reSA: lo que hace a la vez el mando fisico (no el tactil, el pad 0): Start y B (para el menu: Pad.cpp), si mueve el
++// stick derecho (la camara deja de ser raton: estado_juego.cpp) y cuando se toco por ultima vez (MandoTactil.java
++// esconde los botones mientras se juega con el)
++static int resaFisicoStart, resaFisicoB, resaFisicoDerecho;
++static unsigned int resaFisicoUltimo;
++
++extern "C" void resa_pad_fisico(int *start, int *b, int *derecho)
++{
++    *start = resaFisicoStart;
++    *b = resaFisicoB;
++    *derecho = resaFisicoDerecho;
++}
++
++extern "C" unsigned int resa_pad_fisico_ultimo()
++{
++    return resaFisicoUltimo;
++}
++
++static void ResaLeerFisico()
++{
++    int start = 0, b = 0, derecho = 0, algo = 0;
++    for (int k = 1; k < (int)pads.size(); k++) {
++        SDL_GameController *c = pads[k].controller;
++        if (!c || !SDL_JoystickGetAttached(pads[k].joystick))
++            continue;
++        start |= SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_START);
++        b |= SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_B);
++        int rx = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_RIGHTX);
++        int ry = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_RIGHTY);
++        int lx = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX);
++        int ly = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY);
++        if (rx > 8000 || rx < -8000 || ry > 8000 || ry < -8000)
++            derecho = 1;
++        if (derecho || lx > 8000 || lx < -8000 || ly > 8000 || ly < -8000 ||
++            SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > TRIGGER_PRESSED ||
++            SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > TRIGGER_PRESSED)
++            algo = 1;
++        for (int i = 0; i < SDL_CONTROLLER_BUTTON_MAX && !algo; i++)
++            algo = SDL_GameControllerGetButton(c, (SDL_GameControllerButton)i);
++    }
++    resaFisicoStart = start;
++    resaFisicoB = b;
++    resaFisicoDerecho = derecho;
++    if (algo)
++        resaFisicoUltimo = SDL_GetTicks();
++}
++
 +static bool LeerPad(int index, PortPadState *state)
 +#else
-+bool PortPadGetState(int index, PortPadState *state)
+ bool PortPadGetState(int index, PortPadState *state)
 +#endif
  {
      memset(state, 0, sizeof(*state));
      state->pov = 0xffffffffu;
+diff --git a/port/linux/renderer/RWMBR/SDK/rq/RQBuffer.cpp b/port/linux/renderer/RWMBR/SDK/rq/RQBuffer.cpp
+index 575c3dd..55456a7 100644
+--- a/port/linux/renderer/RWMBR/SDK/rq/RQBuffer.cpp
++++ b/port/linux/renderer/RWMBR/SDK/rq/RQBuffer.cpp
+@@ -1,5 +1,6 @@
+ #include "RQBuffer.h"
+ #include "RenderQueue.h"
++#include <stdio.h>
+ 
+ RQVertexBuffer *RQVertexBuffer::curBuffer;
+ RQVertexState *RQVertexState::curState;
+@@ -9,6 +10,14 @@ bool bufferChanged = true;
+ 
+ void RQVertexBuffer::Update(const void *data, unsigned int size)
+ {
++#ifdef __ANDROID__
++    // reSA: data bigger than the whole queue would be written past it: the buffer stays empty instead
++    if (size + 1024 > (unsigned int)(renderQueue->queueEnd - renderQueue->queueStart))
++    {
++        fprintf(stderr, "rq: %u bytes no caben en la cola de dibujo: el modelo no se sube\n", size);
++        size = 0;
++    }
++#endif
+     Set(this);
+     renderQueue->PrepareFor(size + 64);
+     renderQueue->QueueCommand(rqVertexBufferUpdate);
+@@ -89,6 +98,14 @@ void RQIndexBuffer::Update(const void *data, unsigned int size)
+     // the rounding comes first: line 109 against Set's 111 (armv7 schedules it after the call)
+     if (size & 3)
+         size = (size + 3) & ~3;
++#ifdef __ANDROID__
++    // reSA: data bigger than the whole queue would be written past it: the buffer stays empty instead
++    if (size + 1024 > (unsigned int)(renderQueue->queueEnd - renderQueue->queueStart))
++    {
++        fprintf(stderr, "rq: %u bytes no caben en la cola de dibujo: el modelo no se sube\n", size);
++        size = 0;
++    }
++#endif
+     Set(this);
+     renderQueue->PrepareFor(size + 64);
+     renderQueue->QueueCommand(rqIndexBufferUpdate);
+diff --git a/port/linux/renderer/RWMBR/SDK/rq/RQCommands.inl b/port/linux/renderer/RWMBR/SDK/rq/RQCommands.inl
+index 4cbdf9a..a3a2e49 100644
+--- a/port/linux/renderer/RWMBR/SDK/rq/RQCommands.inl
++++ b/port/linux/renderer/RWMBR/SDK/rq/RQCommands.inl
+@@ -88,3 +88,5 @@ RQCOMMAND(rqShutdown, 0)
+ RQCOMMAND(rqCleanup, 0)
+ // PC: the port's own
+ RQCOMMAND(rqTextureFromBackBuffer, sizeof(void *) + 32)
++// reSA: un pase de un mod de graficos (glue/resa_fx.h)
++RQCOMMAND(rqResaPostFx, 0)
 diff --git a/port/linux/renderer/RWMBR/SDK/rq/RenderQueue.cpp b/port/linux/renderer/RWMBR/SDK/rq/RenderQueue.cpp
-index 00da9a8..9e44327 100644
+index 00da9a8..7a11490 100644
 --- a/port/linux/renderer/RWMBR/SDK/rq/RenderQueue.cpp
 +++ b/port/linux/renderer/RWMBR/SDK/rq/RenderQueue.cpp
 @@ -12,6 +12,7 @@
@@ -322,7 +518,22 @@ index 00da9a8..9e44327 100644
  
  // PC: the commands are the selected backend's (RQBackend.h, #4685), but for rqFree and rqCopy, this file's
  void RQ_Command_rqFree(char *&qData);
-@@ -198,7 +199,7 @@ void RenderQueue::Finish()
+@@ -88,8 +89,14 @@ RenderQueue::RenderQueue()
+ {
+     commandMutex = OS_MutexCreate("RenderCommand");
+     // 512 KB of commands on low-spec devices, else 1 MB
++#ifdef __ANDROID__
++    // reSA: 8 MB; a model of a mod (an HD bike) with more vertices than the queue held wrote past it (issue #42)
++    queueStart = (char *)malloc(0x800000);
++    queueEnd = queueStart + 0x800000;
++#else
+     queueStart = (char *)malloc(IsLowSpecDevice() ? 0x80000 : 0x100000);
+     queueEnd = queueStart + (IsLowSpecDevice() ? 0x80000 : 0x100000);
++#endif
+     renderPointer = queueStart;
+     mainPointer = queueStart;
+     mainWorkPointer = queueStart;
+@@ -198,7 +205,7 @@ void RenderQueue::Finish()
  // kill, each stored before the main thread's PortRenderQueueWake
  static bool GraphicsThreadHasWork()
  {
@@ -331,7 +542,7 @@ index 00da9a8..9e44327 100644
             __atomic_load_n(&renderQueue->flushQueue, __ATOMIC_SEQ_CST) ||
             __atomic_load_n(&renderQueue->finishQueue, __ATOMIC_SEQ_CST) ||
             __atomic_load_n(&renderQueue->renderPointer, __ATOMIC_SEQ_CST) <
-@@ -214,9 +215,11 @@ unsigned int GraphicsThread(void *data)
+@@ -214,9 +221,11 @@ unsigned int GraphicsThread(void *data)
          if (IsAndroidPaused)
          {
              OS_ThreadUnmakeCurrent();
@@ -344,16 +555,43 @@ index 00da9a8..9e44327 100644
          }
          bool processed = renderQueue->Process();
          if (renderQueue->flushQueue)
+@@ -295,3 +304,13 @@ void RQ_Command_rqCopy(char *&qData)
+     unsigned int size = RQ_PopFromQueue<unsigned int>(qData);
+     memcpy(destPtr, srcPtr, size);
+ }
++
++// reSA: un pase de un mod de graficos a la cola (glue/resa_fx.h; rqResaPostFx, de cada backend). Aqui y no en el
++// backend: los nombres de un backend llevan su prefijo (RQBackend.h), y el juego llama a este
++#include "../../../glue/resa_fx.h"
++extern "C" void resa_fx_encolar(const ResaFxDatos *datos)
++{
++    renderQueue->QueueCommand(rqResaPostFx);
++    renderQueue->QueueData(datos, sizeof(ResaFxDatos));
++    renderQueue->ApplyQueued();
++}
+diff --git a/port/linux/renderer/RWMBR/SDK/rq/RenderQueue.h b/port/linux/renderer/RWMBR/SDK/rq/RenderQueue.h
+index ffccb3b..f201510 100644
+--- a/port/linux/renderer/RWMBR/SDK/rq/RenderQueue.h
++++ b/port/linux/renderer/RWMBR/SDK/rq/RenderQueue.h
+@@ -76,6 +76,7 @@ enum RQCommand
+     rqShutdown,
+     rqCleanup,
+     rqTextureFromBackBuffer,  // PC: the camera's copy into a texture on the GPU (basprigl.cpp)
++    rqResaPostFx,  // reSA: un pase de un mod de graficos (glue/resa_fx.h)
+     RQC_MAX,
+ };
+ 
 diff --git a/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Misc.cpp b/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Misc.cpp
-index f93a5cc..b03992c 100644
+index f93a5cc..58c7866 100644
 --- a/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Misc.cpp
 +++ b/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Misc.cpp
-@@ -6,6 +6,20 @@
+@@ -6,6 +6,21 @@
  const char *rqVendor;
  const char *rqRenderer;
  
 +#ifdef __ANDROID__
 +#include <stdio.h>
++#include <EGL/egl.h>
 +// one whole extension name in the space-separated list (strstr would take GL_EXT_texture_compression_s3tc_srgb for
 +// GL_EXT_texture_compression_s3tc)
 +static bool HasExtension(const char *extensions, const char *name)
@@ -369,7 +607,7 @@ index f93a5cc..b03992c 100644
  void RQ_Command_rqInit(char *&qData)
  {
      glGetError();
-@@ -18,6 +32,8 @@ void RQ_Command_rqInit(char *&qData)
+@@ -18,6 +33,8 @@ void RQ_Command_rqInit(char *&qData)
      rqRenderer = strdup(glRenderer);
  
      const char *extensions = (const char *)glGetString(GL_EXTENSIONS);
@@ -378,7 +616,7 @@ index f93a5cc..b03992c 100644
  
      // PC: a desktop GPU's caps (docs/linux-port.md's Android differences, item 9): none of Android's Adreno 320,
      // Mali, slow-GPU or low-memory branches, and the 24-bit depth, packed depth-stencil and RGBA8 render targets that
-@@ -29,8 +45,22 @@ void RQ_Command_rqInit(char *&qData)
+@@ -29,8 +46,22 @@ void RQ_Command_rqInit(char *&qData)
      if (strstr(extensions, "GL_NV_depth_nonlinear"))
          RQCaps[RQC_NonLinearZ] = true;
  
@@ -401,7 +639,7 @@ index f93a5cc..b03992c 100644
  
      if (strstr(extensions, "GL_AMD_compressed_ATC_texture"))
          RQCaps[RQC_ATC] = true;
-@@ -38,6 +68,12 @@ void RQ_Command_rqInit(char *&qData)
+@@ -38,6 +69,23 @@ void RQ_Command_rqInit(char *&qData)
      if (strstr(extensions, "GL_IMG_texture_compression_pvrtc"))
          RQCaps[RQC_PVR] = true;
  
@@ -409,16 +647,35 @@ index f93a5cc..b03992c 100644
 +    fprintf(stderr, "renderer: %s / %s, texturas: DXT %s, ATC %s, PVR %s\n", glVendor ? glVendor : "?",
 +            glRenderer ? glRenderer : "?", RQCaps[RQC_DXT] ? "si" : "no (se descomprimen)", RQCaps[RQC_ATC] ? "si" : "no",
 +            RQCaps[RQC_PVR] ? "si" : "no");
++    // reSA (#47): el compilador de sombreadores de PowerVR se caia en uno de sus hilos: que compile en este, de uno en uno
++    if (glVendor && strstr(glVendor, "Imagination") && HasExtension(extensions, "GL_KHR_parallel_shader_compile"))
++    {
++        typedef void(GL_APIENTRY * MaxShaderCompilerThreads)(GLuint);
++        MaxShaderCompilerThreads hilos = (MaxShaderCompilerThreads)eglGetProcAddress("glMaxShaderCompilerThreadsKHR");
++        if (hilos)
++        {
++            hilos(0);
++            fprintf(stderr, "renderer: PowerVR: los sombreadores se compilan sin hilos del driver\n");
++        }
++    }
 +#endif
 +
      RQCaps[RQC_RenderRGBA8] = true;
  
      if (strstr(extensions, "GL_EXT_texture_filter_anisotropic"))
 diff --git a/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Texture.cpp b/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Texture.cpp
-index d1b734a..2db6608 100644
+index d1b734a..8d0e0c0 100644
 --- a/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Texture.cpp
 +++ b/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Texture.cpp
-@@ -18,6 +18,11 @@ void ATCConvertFromDXT5(int w, int h, void *data);
+@@ -6,6 +6,7 @@
+ #include "../../../../OSWrapper/OS_BASE/LIB/LIBArray.h"
+ #include "../../../../OSWrapper/OS_BASE/OS/OSSystem.h"
+ #include "../../../../glue/renderer_glue.h"  // PC: rqTextureFromBackBuffer
++#include "../../../../glue/resa_fx.h"  // reSA: rqResaPostFx
+ 
+ // defined in src/texdb/batexdb_runtime.cpp
+ bool IsLowSpecDevice();
+@@ -18,6 +19,11 @@ void ATCConvertFromDXT5(int w, int h, void *data);
  // defined in gl2toes2
  void wrapped_glCompressedTexImage2D(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height,
                                      GLsizei imageSize, const void *data);
@@ -430,7 +687,7 @@ index d1b734a..2db6608 100644
  
  struct ES2Resource
  {
-@@ -479,7 +484,28 @@ void RQ_Command_rqTextureMip(char *&qData)
+@@ -479,7 +485,28 @@ void RQ_Command_rqTextureMip(char *&qData)
                  int newSize = (RQMax((int)physX, 8) * RQMax((int)physY, 8) * 4 + 7) / 8;
                  size = newSize;
              }
@@ -459,6 +716,69 @@ index d1b734a..2db6608 100644
          }
      }
      else
+@@ -732,6 +759,33 @@ void RQ_Command_rqTextureFromBackBuffer(char *&qData)
+     glBindFramebuffer(GL_FRAMEBUFFER, currentTarget ? currentTarget->frameBuffer : ES2RenderTarget::backBuffer);
+ }
+ 
++// reSA: un pase de un mod de graficos (glue/resa_fx.h, encolado en RenderQueue.cpp): la imagen copiada a una
++// textura, como la de la camara (rqTextureFromBackBuffer), y el pase dibujado encima, en el framebuffer de antes
++
++extern bool invalidateActiveAttribs;  // RQES2Buffer.cpp
++
++void RQ_Command_rqResaPostFx(char *&qData)
++{
++    static GLuint copia;
++    ResaFxDatos datos = RQ_PopFromQueue<ResaFxDatos>(qData);
++    qData += ((sizeof(ResaFxDatos) + sizeof(unsigned int) - 1) & ~(sizeof(unsigned int) - 1)) - sizeof(ResaFxDatos);
++    if (!PortRendererCanBlit() || datos.ancho <= 0 || datos.alto <= 0)
++        return;
++    GLuint textura = resa_fx_textura(datos.ancho, datos.alto);
++    if (!textura)
++        return;
++    if (!copia)
++        glGenFramebuffers(1, &copia);
++    glBindFramebuffer(GL_FRAMEBUFFER, copia);
++    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, textura, 0);
++    PortRendererBlitFromBackBuffer(0, 0, datos.ancho, datos.alto, 0, 0, datos.ancho, datos.alto);
++    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
++    ES2RenderTarget::ResolveBackBuffer();
++    glBindFramebuffer(GL_FRAMEBUFFER, currentTarget ? currentTarget->frameBuffer : ES2RenderTarget::backBuffer);
++    resa_fx_dibujar(&datos, textura);
++    invalidateActiveAttribs = true;
++}
++
+ void RQ_Command_rqTargetViewport(char *&qData)
+ {
+     int x = RQ_PopFromQueue<int>(qData);
+diff --git a/port/linux/renderer/glue/resa_fx.h b/port/linux/renderer/glue/resa_fx.h
+new file mode 100644
+index 0000000..acfda4f
+--- /dev/null
++++ b/port/linux/renderer/glue/resa_fx.h
+@@ -0,0 +1,23 @@
++// reSA Android Evolved: los mods de graficos (native/sa/android/graficos.cpp y graficos_gl.cpp).
++//
++// El juego pide un pase (resa_fx_encolar, en el hilo del juego); la cola de render (rqResaPostFx, RQES2Texture.cpp)
++// copia la imagen a una textura y dibuja el pase encima con el shader del mod (resa_fx_dibujar, en el de OpenGL).
++#pragma once
++
++struct ResaFxDatos
++{
++    int pase;          // el numero del pase (graficos.cpp)
++    int ancho, alto;   // la imagen
++    float color1[4];   // los colores del filtro de color del juego (timecyc), de 0 a 1
++    float color2[4];
++    float clima[4];    // lluvia, bajo el agua, dia/noche (0 de dia, 1 de noche), niebla
++    float tiempo;      // segundos de juego
++    float param[8];    // los del .ini del pase
++};
++
++// hilo del juego: un pase a la cola de render
++extern "C" void resa_fx_encolar(const ResaFxDatos *datos);
++// hilo de OpenGL: la textura para la copia de la imagen, de ese tamano (creada o cambiada)
++extern "C" unsigned resa_fx_textura(int ancho, int alto);
++// hilo de OpenGL: el pase sobre el framebuffer enlazado, leyendo la textura; deja OpenGL como estaba
++extern "C" void resa_fx_dibujar(const ResaFxDatos *datos, unsigned textura);
 diff --git a/port/linux/renderer/glue/rwmbr_os.cpp b/port/linux/renderer/glue/rwmbr_os.cpp
 index 0fd9de2..3e24a53 100644
 --- a/port/linux/renderer/glue/rwmbr_os.cpp
@@ -473,11 +793,122 @@ index 0fd9de2..3e24a53 100644
  
  // The game's mobile quality setting (Android's Visuals, 0 to 3). PC has none: 0, so the driver takes none of its
  // mobile-only effects (docs/linux-port.md#what-not-to-take-from-android, the quality gates)
+diff --git a/src/Game/Audio/AEPCBankLoader.cpp b/src/Game/Audio/AEPCBankLoader.cpp
+index 1fba980..3da2e50 100644
+--- a/src/Game/Audio/AEPCBankLoader.cpp
++++ b/src/Game/Audio/AEPCBankLoader.cpp
+@@ -7,6 +7,7 @@
+ // docs/symptoms/2026-11-22-0700-*). The class names are Android's, as PC's aren't known: the PC units have no code, and
+ // the exe names no loader class.
+ #include <string.h>
++#include <stdio.h>
+ 
+ #include "AEMP3BankLoader.h"
+ #include "AEAudioUtility.h"
+@@ -157,6 +158,23 @@ char *CAEBankLoader::GetBankSlotBuffer(UInt16 BankSlotID, UInt32 *pNumBytes)
+     return m_pBankSlotData[BankSlotID].SRAMAddress + field_1c;
+ }
+ 
++#ifdef __ANDROID__
++// reSA: a bank or sound bigger than its slot (SFX files of another version, or a header read wrong) wrote past
++// the audio memory (SIGSEGV in memcpy, issue #37); it is cut to the slot, and said once
++static UInt32 ResaCabeEnRanura(UInt32 NumBytes, const tBankSlot *pSlot)
++{
++    if (pSlot && NumBytes > pSlot->NumBytes)
++    {
++        static int avisos;
++        if (avisos++ < 5)
++            fprintf(stderr, "audio: un banco de %u bytes no cabe en su ranura de %u: se corta\n", NumBytes,
++                    pSlot->NumBytes);
++        return pSlot->NumBytes;
++    }
++    return NumBytes;
++}
++#endif
++
+ void CAEBankLoader::readAudioStreams()
+ {
+     // A fix of PC's own race (#4677, GTA_FIXES: docs/decompiling.md): the requests share one CD stream channel, and PC
+@@ -180,7 +198,12 @@ void CAEBankLoader::readAudioStreams()
+         case BANK_REQUEST_READING_SOUND:
+             if (ChannelStatus == 0 && pRequest->Sound != -1)
+             {
++#ifdef __ANDROID__
++                memcpy(pRequest->pBankSlot->SRAMAddress + field_1c, pRequest->pData,
++                       ResaCabeEnRanura(pRequest->NumBytes, pRequest->pBankSlot));
++#else
+                 memcpy(pRequest->pBankSlot->SRAMAddress + field_1c, pRequest->pData, pRequest->NumBytes);
++#endif
+                 m_pBankSlotData[pRequest->BankSlot].Bank = pRequest->Bank;
+                 m_pBankSlotData[pRequest->BankSlot].Sounds[pRequest->Sound].BankOffset = 0;
+                 m_pBankSlotData[pRequest->BankSlot].Sounds[(pRequest->Sound + 1) % SFX_BANK_MAX_SOUNDS].BankOffset =
+@@ -202,8 +225,13 @@ void CAEBankLoader::readAudioStreams()
+             {
+                 if (pRequest->Sound == -1)
+                 {
++#ifdef __ANDROID__
++                    memcpy(pRequest->pBankSlot->SRAMAddress + field_1c, pRequest->pData + sizeof(tBankHeader),
++                           ResaCabeEnRanura(pRequest->NumBytes, pRequest->pBankSlot));
++#else
+                     memcpy(pRequest->pBankSlot->SRAMAddress + field_1c, pRequest->pData + sizeof(tBankHeader),
+                            pRequest->NumBytes);
++#endif
+                     memcpy(m_pBankSlotData[pRequest->BankSlot].Sounds, ((tBankHeader *)pRequest->pData)->Sounds,
+                            sizeof(tSound) * SFX_BANK_MAX_SOUNDS);
+                     m_pBankSlotData[pRequest->BankSlot].Bank = pRequest->Bank;
+diff --git a/src/Game/Audio/AEVehicleAudioEntity.cpp b/src/Game/Audio/AEVehicleAudioEntity.cpp
+index 839300e..5cc5248 100644
+--- a/src/Game/Audio/AEVehicleAudioEntity.cpp
++++ b/src/Game/Audio/AEVehicleAudioEntity.cpp
+@@ -1856,7 +1856,11 @@ void CAEVehicleAudioEntity::ProcessVehicle(CPhysical *pObject)
+         VehicleParams.pTransmission = &pHandlingData->Transmission;
+     else
+         VehicleParams.pTransmission = NULL;
++#ifdef __ANDROID__
++    VehicleParams.nModelIndexMinusOffset = ResaVehiculoBase(pObject->GetModelIndex()) - 400;
++#else
+     VehicleParams.nModelIndexMinusOffset = pObject->GetModelIndex() - 400;
++#endif
+ 
+     if (VehicleParams.pVehicle->GetStatus() == STATUS_SIMPLE)
+     {
+@@ -3669,6 +3673,9 @@ void CAEVehicleAudioEntity::JustWreckedVehicle()
+ 
+ tVehicleAudioSettings CAEVehicleAudioEntity::GetVehicleAudioSettings(Int16 ModelId)
+ {
++#ifdef __ANDROID__
++    ModelId = (Int16)ResaVehiculoBase(ModelId);
++#endif
+     return gVehicleAudioSettings[ModelId - 400];
+ }
+ 
+diff --git a/src/Game/Control/record.cpp b/src/Game/Control/record.cpp
+index 6aceced..e9ca925 100644
+--- a/src/Game/Control/record.cpp
++++ b/src/Game/Control/record.cpp
+@@ -570,6 +570,17 @@ Int32 CVehicleRecording::RegisterRecordingFile(const char *pFilename)
+         sscanf(pFilename, "CARREC%d", &FileNameNo);
+     }
+ 
++#ifdef __ANDROID__
++    // reSA: la misma grabacion en el .img del modloader y en carrec.img: la misma ficha (el original anadia otra)
++    {
++        for (Int32 C = 0; C < NumPlayBackFiles; C++)
++            if (StreamingArray[C].FileNameNumber == FileNameNo)
++                return C;
++        Int32 capacidad = (Int32)(sizeof(StreamingArray) / sizeof(StreamingArray[0]));
++        if (NumPlayBackFiles >= capacidad)
++            return capacidad - 1;
++    }
++#endif
+     StreamingArray[NumPlayBackFiles].FileNameNumber = FileNameNo;
+     StreamingArray[NumPlayBackFiles++].pRecordingData = NULL;
+     return NumPlayBackFiles - 1;
 diff --git a/src/Game/Control/script.cpp b/src/Game/Control/script.cpp
-index 645937e..c8ccaa2 100644
+index 645937e..43bd006 100644
 --- a/src/Game/Control/script.cpp
 +++ b/src/Game/Control/script.cpp
-@@ -2,6 +2,17 @@
+@@ -2,6 +2,32 @@
  #include "../Core/Camera.h"
  #include "script.h"
  #include "commands.h"
@@ -486,6 +917,21 @@ index 645937e..c8ccaa2 100644
 +// reSA Android Evolved: CLEO (native/sa/android/cleo.cpp)
 +class CRunningScript;
 +bool ResaCleoComando(CRunningScript *s, Int32 orden, Int8 *r);
++// reSA: el script y la orden en curso, para el informe de un fallo (native/sa/android/sdl_main.cpp)
++static CRunningScript *volatile resaScriptEnCurso;
++static volatile Int32 resaOrdenEnCurso;
++static UInt8 *volatile resaPCEnCurso;
++extern "C" void resa_script_en_curso(char *texto, int tam)
++{
++    CRunningScript *s = resaScriptEnCurso;
++    if (!s) {
++        texto[0] = 0;
++        return;
++    }
++    UInt8 *base = s->BaseAddressOfThisScript ? s->BaseAddressOfThisScript : CTheScripts::ScriptSpace;
++    snprintf(texto, tam, "  script %.8s, orden %04X en %ld\n", s->ScriptName, (unsigned)resaOrdenEnCurso,
++             (long)(resaPCEnCurso - base));
++}
 +void ResaCleoOlvidar(CRunningScript *s);
 +void ResaCleoReiniciar();
 +void ResaCleoProcesar();
@@ -495,7 +941,7 @@ index 645937e..c8ccaa2 100644
  #include "../Animation/CutsceneMgr.h"
  #include "../Audio/AudioEngine.h"
  #include "carctrl.h"
-@@ -1280,6 +1291,10 @@ void CRunningScript::Init()
+@@ -1280,6 +1306,10 @@ void CRunningScript::Init()
  {
      UInt16 loop;
  
@@ -506,7 +952,7 @@ index 645937e..c8ccaa2 100644
      strcpy(ScriptName, "noname");
  
      BaseAddressOfThisScript = NULL;
-@@ -3547,6 +3562,9 @@ void CTheScripts::Init()
+@@ -3547,6 +3577,9 @@ void CTheScripts::Init()
      // calls the empty Flush. PC's script.obj has both copies (Flush's at 4634f0, Init's at 4650e0), so this unit called
      // Init (the call is inferred from those copies)
      CDecisionMakerTypes::GetDecisionMakerTypes()->Init();
@@ -516,11 +962,15 @@ index 645937e..c8ccaa2 100644
  }
  
  
-@@ -3963,6 +3981,14 @@ Int8 CRunningScript::ProcessOneCommand()
+@@ -3963,6 +3996,18 @@ Int8 CRunningScript::ProcessOneCommand()
      // a command's start. That script ends here as TERMINATE_THIS_SCRIPT ends it, with a line on stderr. (Android
      // sends 2700 and up to its last handler, which has its 2700-2704; a command a handler doesn't have returns -1
      // there and here, and the script carries on next frame)
 +#ifdef __ANDROID__
++    // reSA: el script y la orden en curso, para el informe de un fallo (resa_script_en_curso)
++    resaScriptEnCurso = this;
++    resaOrdenEnCurso = CurrentCommand;
++    resaPCEnCurso = PCPointer - 2;
 +    // las ordenes de CLEO (0A8C en adelante) en los scripts de la carpeta cleo
 +    {
 +        Int8 ResultadoCleo;
@@ -531,7 +981,7 @@ index 645937e..c8ccaa2 100644
      if (CurrentCommand >= NUM_COMMANDS_PER_PROCESS_FUNCTION *
                                (Int16)(sizeof(processCommandFuncs) / sizeof(processCommandFuncs[0])))
      {
-@@ -4036,6 +4062,10 @@ void CTheScripts::Process()
+@@ -4036,6 +4081,10 @@ void CTheScripts::Process()
      if (CReplay::Mode == REPLAY_MODE_PLAYBACK)
          return;
  
@@ -542,11 +992,251 @@ index 645937e..c8ccaa2 100644
      CommandsExecuted = 0;
      ScriptsUpdated = 0;
      {
+diff --git a/src/Game/Control/script11.cpp b/src/Game/Control/script11.cpp
+index 0dbfd78..f597b46 100644
+--- a/src/Game/Control/script11.cpp
++++ b/src/Game/Control/script11.cpp
+@@ -356,6 +356,18 @@ void CStreamedScripts::ReInitialise()
+ // lea esi, [ecx + eax + 8] where cl has [eax + ecx + 8]: a base and index the copy protection turned round
+ int32 CStreamedScripts::RegisterScript(const char *pName)
+ {
++#ifdef __ANDROID__
++    // reSA: el modloader registra antes un .img con scripts del mismo nombre que los de script.img; el original anadia
++    // otra ficha por cada uno y escribia fuera de ScriptStructures (82). El mismo nombre, la misma ficha
++    {
++        int32 existente = FindStreamedScriptQuiet(pName);
++        if (existente >= 0)
++            return existente;
++        int32 capacidad = (int32)(sizeof(ScriptStructures) / sizeof(ScriptStructures[0]));
++        if (NumberOfStreamedScripts >= capacidad)
++            return capacidad - 1;
++    }
++#endif
+     strcpy(ScriptStructures[NumberOfStreamedScripts].Filename, pName);
+     NumberOfStreamedScripts++;
+     return NumberOfStreamedScripts - 1;
+diff --git a/src/Game/Control/script5.cpp b/src/Game/Control/script5.cpp
+index 320fe79..a36326b 100644
+--- a/src/Game/Control/script5.cpp
++++ b/src/Game/Control/script5.cpp
+@@ -1265,6 +1265,19 @@ void CRunningScript::LocateCharCarCommand(Int32 CurrCommand)
+     pFirstPed = CPools::GetPedPool().GetAt(ScriptParams[0]);
+     pTargetVehicle = CPools::GetVehiclePool().GetAt(ScriptParams[1]);
+ 
++#ifdef __ANDROID__
++    // reSA: un peaton o un coche que ya no existe (handle viejo): el original se caia; aqui la comprobacion da falso
++    if (!pFirstPed || !pTargetVehicle)
++    {
++        static int avisos;
++        if (avisos++ < 20)
++            fprintf(stderr, "script %s: orden %d con peaton %d (%s) y coche %d (%s)\n", ScriptName, CurrCommand,
++                    ScriptParams[0], pFirstPed ? "ok" : "no existe", ScriptParams[1], pTargetVehicle ? "ok" : "no existe");
++        UpdateCompareFlag(false);
++        return;
++    }
++#endif
++
+     if (pFirstPed->m_nPedFlags.bInVehicle && pFirstPed->m_pMyVehicle)
+         FirstCharPos = pFirstPed->m_pMyVehicle->GetPosition();
+     else
+diff --git a/src/Game/Control/script6.cpp b/src/Game/Control/script6.cpp
+index 2133b56..9950beb 100644
+--- a/src/Game/Control/script6.cpp
++++ b/src/Game/Control/script6.cpp
+@@ -994,6 +994,13 @@ Int8 CRunningScript::ProcessCommands1100To1199(Int32 CurrCommand)
+     case COMMAND_GET_POSITION_OF_ANALOGUE_STICKS:
+         CollectParameters(1);
+         pPad = CPad::GetPad(ScriptParams[0]);
++#ifdef __ANDROID__
++        {
++            // reSA: el baile de los lowriders pone sus flechas en el mando tactil (native/sa/android/estado_juego.cpp)
++            void ResaScriptLeeSticks(const char *nombre);
++            ResaScriptLeeSticks(ScriptName);
++        }
++#endif
+         ScriptParams[0] = pPad->NewState.LeftStickX;
+         ScriptParams[1] = pPad->NewState.LeftStickY;
+         ScriptParams[2] = pPad->NewState.RightStickX;
+diff --git a/src/Game/Core/Camera.h b/src/Game/Core/Camera.h
+index a6bed61..0d541d2 100644
+--- a/src/Game/Core/Camera.h
++++ b/src/Game/Core/Camera.h
+@@ -1016,6 +1016,7 @@ public:
+     CVector FindCamFrontVector();
+     bool IsSphereVisible2d(const CVector &, float, const CMatrix *);
+     int32 GetFadeTimeLeftMS();
++    float ResaFloatingFade() const { return m_fFloatingFade; }  // reSA: CLEO+ 0EC7 (get_fade_alpha)
+     bool RayCastForNastyCollisionRightAboveCar(CVector *, CVector *);
+     bool IsCamShakeScriptRunning();
+     bool IsFOVScriptRunning();
+diff --git a/src/Game/Core/FileLoader_overlay.cpp b/src/Game/Core/FileLoader_overlay.cpp
+index 0e14515..c8b420c 100644
+--- a/src/Game/Core/FileLoader_overlay.cpp
++++ b/src/Game/Core/FileLoader_overlay.cpp
+@@ -1647,7 +1647,12 @@ int32 CFileLoader::LoadVehicleObject(const char *pLine)
+         pModel->SetVehicleClass(VEHICLE_TYPE_TRAILER);
+     }
+ 
++#ifdef __ANDROID__
++    // reSA: un handling que no esta, o que no vale para su tipo, se cambia por el de su coche padre
++    ResaVehiculoNuevo(vehicleId, pModel, handlingString);
++#else
+     pModel->SetHandlingId(mod_HandlingManager.GetHandlingId(handlingString));
++#endif
+     pModel->SetWheelUpgradeClass(wheelClass);
+ 
+     // the vehicle lists are carctrl.h's CARRATING_* in this order (CARRATING_NORMAL to CARRATING_BICYCLE), written as
+diff --git a/src/Game/Core/Init_overlay.cpp b/src/Game/Core/Init_overlay.cpp
+index aa00225..f54625b 100644
+--- a/src/Game/Core/Init_overlay.cpp
++++ b/src/Game/Core/Init_overlay.cpp
+@@ -131,6 +131,10 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#ifdef __ANDROID__
++#include <stdio.h>
++#include <unistd.h>
++#endif
+ 
+ // the HUD's sprites and their masks (Android's name and type). Defined ahead of the named constants below, which
+ // libGTASA's DWARF has after it (WeaponFilenames at Init_overlay.cpp:1795, MIN_REAL_GROUND_DIST and
+@@ -938,8 +942,22 @@ void cHandlingDataMgr::LoadHandlingData()
+                 switch (count)
+                 {
+                 case 1:
++#ifdef __ANDROID__
++                    // reSA: una moto que no esta entre las del juego (o un nombre desconocido) va a una ficha de
++                    // sobra en lugar de escribir fuera de la tabla
++                    veh = ResaHandlingId(token, false);
++                    if (veh < VT_BIKE || veh > VT_FREEWAY)
++                    {
++                        static tBikeHandlingData sobra;
++                        pBikeHand = &sobra;
++                        veh = VT_BIKE;
++                    }
++                    else
++                        pBikeHand = &m_aBikeHandlingData[veh - VT_BIKE];
++#else
+                     veh = FindExactWord(token, (char *)VehicleNames, MAX_KEYWORD_LENGTH, VT_MAX);
+                     pBikeHand = &m_aBikeHandlingData[veh - VT_BIKE];
++#endif
+                     pBikeHand->nVehicleID = (tVehicleType)veh;
+                     break;
+                 case 2:
+@@ -1005,8 +1023,20 @@ void cHandlingDataMgr::LoadHandlingData()
+                 switch (count)
+                 {
+                 case 1:
++#ifdef __ANDROID__
++                    veh = ResaHandlingId(token, false);
++                    if (veh < VT_SEAPLANE || veh > VT_RCRAIDER)
++                    {
++                        static tFlyingHandlingData sobra;
++                        pFlyingHand = &sobra;
++                        veh = VT_SEAPLANE;
++                    }
++                    else
++                        pFlyingHand = &m_aFlyingHandlingData[veh - VT_SEAPLANE];
++#else
+                     veh = FindExactWord(token, (char *)VehicleNames, MAX_KEYWORD_LENGTH, VT_MAX);
+                     pFlyingHand = &m_aFlyingHandlingData[veh - VT_SEAPLANE];
++#endif
+                     pFlyingHand->nVehicleID = (tVehicleType)veh;
+                     break;
+                 case 2:
+@@ -1089,8 +1119,20 @@ void cHandlingDataMgr::LoadHandlingData()
+                 switch (count)
+                 {
+                 case 1:
++#ifdef __ANDROID__
++                    veh = ResaHandlingId(token, false);
++                    if (veh < VT_PREDATOR || veh > VT_SEAPLANE)
++                    {
++                        static tBoatHandlingData sobra;
++                        pBoatHand = &sobra;
++                        veh = VT_PREDATOR;
++                    }
++                    else
++                        pBoatHand = GetBoatPointer(veh);
++#else
+                     veh = FindExactWord(token, (char *)VehicleNames, MAX_KEYWORD_LENGTH, VT_MAX);
+                     pBoatHand = GetBoatPointer(veh);
++#endif
+                     pBoatHand->nVehicleID = (tVehicleType)veh;
+                     break;
+                 case 2:
+@@ -1307,8 +1349,21 @@ void cHandlingDataMgr::LoadHandlingData()
+                 switch (count)
+                 {
+                 case 0:
++#ifdef __ANDROID__
++                    // reSA: un coche con nombre nuevo toma el siguiente id libre; sin sitio, a una ficha de sobra
++                    veh = ResaHandlingId(token, true);
++                    if (veh < 0)
++                    {
++                        static tHandlingData sobra;
++                        pHand = &sobra;
++                        veh = VT_LANDSTAL;
++                    }
++                    else
++                        pHand = &m_aHandlingData[veh];
++#else
+                     veh = FindExactWord(token, (char *)VehicleNames, MAX_KEYWORD_LENGTH, VT_MAX);
+                     pHand = &m_aHandlingData[veh];
++#endif
+                     pHand->nVehicleID = (tVehicleType)veh;
+                     break;
+                 case 1:
+@@ -2233,6 +2288,25 @@ void CStreaming::ReadIniFile()
+     }
+ 
+     CFileMgr::CloseFile(fid);
++#ifdef __ANDROID__
++    // reSA: los mods HD (coches, ropa, mapas) necesitan mas memoria de streaming que los 50 MB de stream.ini
++    // Y mas en los telefonos con RAM de sobra (#43): con varias motos HD, el mapa cercano no cabia y se quedaba en sus
++    // modelos de lejos, que aparecian y desaparecian
++    uint32 megas = 192;
++#if defined(__LP64__)
++    const long long ram = (long long)sysconf(_SC_PHYS_PAGES) * sysconf(_SC_PAGESIZE) / (1024 * 1024);
++    // sin pasarse: sin DXT (Mali), las texturas descomprimidas ocupan en la GPU de dos a cuatro veces eso
++    if (ram > 11000)
++        megas = 512;
++    else if (ram > 7000)
++        megas = 384;
++    else if (ram > 5000)
++        megas = 256;
++#endif
++    if (ms_memoryAvailable < megas * 1024 * 1024)
++        ms_memoryAvailable = megas * 1024 * 1024;
++    fprintf(stderr, "streaming: %u MB\n", (unsigned)(ms_memoryAvailable / (1024 * 1024)));
++#endif
+ }
+ 
+ // WeaponModelInfo.h here, ahead of the CWeaponInfo functions: the original's copy run has CWeaponModelInfo::SetWeaponInfo
 diff --git a/src/Game/Core/Main.cpp b/src/Game/Core/Main.cpp
-index dfbf7fa..55b1074 100644
+index dfbf7fa..c247190 100644
 --- a/src/Game/Core/Main.cpp
 +++ b/src/Game/Core/Main.cpp
-@@ -550,6 +550,10 @@ void TheGame()
+@@ -97,6 +97,17 @@ class CWorldPeds { public: };
+ // RenderScene's black borders around the sniper's and the rocket launcher's first-person scopes, in 640x448 units from
+ // the screen's centre: the clear area's half width, the sniper's half height, and the rocket's top and bottom
+ #define SCOPE_CLEAR_HALF_WIDTH 210.0f  // real name unknown
++// the black frame's scale across: PC's is the screen's whole width
++#ifdef __ANDROID__
++// reSA (#48): el de una pantalla 4:3 de la misma altura, como la mira (CHud::DrawCrossHairs): al ancho de una pantalla
++// panoramica, entre la mira y el marco negro quedaban dos franjas sin tapar
++#define SCOPE_MULT_X                                                                                                   \
++    ((RsGlobal.screenWidth * 3 > RsGlobal.screenHeight * 4 ? RsGlobal.screenHeight * (4.0f / 3.0f)                     \
++                                                           : (float)RsGlobal.screenWidth) /                            \
++     DEFAULT_HUD_WIDTH)
++#else
++#define SCOPE_MULT_X HUD_MULT_X
++#endif
+ #define SNIPER_SCOPE_CLEAR_HALF_HEIGHT 210.0f  // real name unknown
+ #define ROCKET_SCOPE_CLEAR_TOP 180.0f  // real name unknown
+ #define ROCKET_SCOPE_CLEAR_BOTTOM 170.0f  // real name unknown
+@@ -550,6 +561,10 @@ void TheGame()
      LoadingScreen("Starting Game", NULL, NULL);
  }
  
@@ -557,7 +1247,7 @@ index dfbf7fa..55b1074 100644
  void RenderScene()
  {
      bool bUnderWater = CWeather::UnderWaterness > 0.0f;
-@@ -581,6 +585,11 @@ void RenderScene()
+@@ -581,6 +596,11 @@ void RenderScene()
  
      CRenderer::RenderEverythingBarRoads();
  
@@ -569,6 +1259,98 @@ index dfbf7fa..55b1074 100644
      g_breakMan.Render(false);
  
      CRenderer::RenderFadingInUnderwaterEntities();
+@@ -756,10 +776,10 @@ void Render2dStuff()
+                                       RsGlobal.screenWidth, RsGlobal.screenHeight),
+                                 black);
+         }
+-        CSprite2d::DrawRect(CRect(0.0f, 0.0f, RsGlobal.screenWidth / 2 - SCALE_HUD_X(SCOPE_CLEAR_HALF_WIDTH),
++        CSprite2d::DrawRect(CRect(0.0f, 0.0f, RsGlobal.screenWidth / 2 - SCOPE_CLEAR_HALF_WIDTH * SCOPE_MULT_X,
+                                   RsGlobal.screenHeight),
+                             black);
+-        CSprite2d::DrawRect(CRect(RsGlobal.screenWidth / 2 + SCALE_HUD_X(SCOPE_CLEAR_HALF_WIDTH), 0.0f,
++        CSprite2d::DrawRect(CRect(RsGlobal.screenWidth / 2 + SCOPE_CLEAR_HALF_WIDTH * SCOPE_MULT_X, 0.0f,
+                                   RsGlobal.screenWidth, RsGlobal.screenHeight),
+                             black);
+     }
+diff --git a/src/Game/Core/Pad.cpp b/src/Game/Core/Pad.cpp
+index 00c1d1f..c9e07f5 100644
+--- a/src/Game/Core/Pad.cpp
++++ b/src/Game/Core/Pad.cpp
+@@ -8,6 +8,9 @@
+ #include "../Peds/Ped.h"
+ #include "../Peds/PlayerPed.h"
+ #include "../Peds/PedIntelligence.h"
++#ifdef __ANDROID__
++extern "C" void resa_pad_fisico(int *start, int *b, int *derecho);  // window_sdl2.cpp
++#endif
+ #include "../Task/Task.h"
+ #include "../Task/TaskTypes.h"
+ #include "../Vehicles/Vehicle.h"
+@@ -2001,6 +2004,16 @@ void CPad::UpdatePads()
+     // the game one frame late
+     OldKeyState = NewKeyState;
+     NewKeyState = TempKeyState;
++#ifdef __ANDROID__
++    {
++        // reSA: el menu de PC solo se abre y se deja con Esc; con un mando fisico, Start lo abre y lo cierra (como en
++        // consola) y B vuelve atras dentro del menu (en juego B es suyo)
++        int start, b, derecho;
++        resa_pad_fisico(&start, &b, &derecho);
++        if (start || (b && (FrontEndMenuManager.m_field5c || FrontEndMenuManager.m_MainMenu)))
++            NewKeyState.kESC = PAD_BUTTON_DOWN;
++    }
++#endif
+ 
+     ControlsManager.ClearSimButtonPressCheckers();
+     ControlsManager.AffectPadFromKeyBoard();
+diff --git a/src/Game/Core/Pools.h b/src/Game/Core/Pools.h
+index 8f02c0f..1a07ca4 100644
+--- a/src/Game/Core/Pools.h
++++ b/src/Game/Core/Pools.h
+@@ -30,15 +30,43 @@ class CVehicle;
+ 
+ // CPools::Initialise's pool sizes. Real names unknown: neither Android's text nor libGTASA's DWARF names them (Android
+ // has the same literals, with larger PtrNode, building and dummy pools); named in Android's NUM_ convention
++#ifdef __ANDROID__
++#define NUM_PTRNODE_SINGLES 100000  // reSA: limite ampliado para mods (PC: 70000)
++#else
+ #define NUM_PTRNODE_SINGLES 70000  // real name unknown
++#endif
++#ifdef __ANDROID__
++#define NUM_PTRNODE_DOUBLES 8000  // reSA: limite ampliado para mods (PC: 3200)
++#else
+ #define NUM_PTRNODE_DOUBLES 3200  // real name unknown
++#endif
++#ifdef __ANDROID__
++#define NUM_ENTRYINFONODES 4000  // reSA: limite ampliado para mods (PC: 500)
++#else
+ #define NUM_ENTRYINFONODES 500  // real name unknown
++#endif
+ #define NUM_PEDS 140  // real name unknown
+ #define NUM_VEHICLES 110  // real name unknown
++#ifdef __ANDROID__
++#define NUM_BUILDINGS 25000  // reSA: limite ampliado para mods (PC: 13000)
++#else
+ #define NUM_BUILDINGS 13000  // real name unknown
++#endif
++#ifdef __ANDROID__
++#define NUM_OBJECTS 1000  // reSA: limite ampliado para mods (PC: 350)
++#else
+ #define NUM_OBJECTS 350  // real name unknown
++#endif
++#ifdef __ANDROID__
++#define NUM_DUMMIES 5000  // reSA: limite ampliado para mods (PC: 2500)
++#else
+ #define NUM_DUMMIES 2500  // real name unknown
++#endif
++#ifdef __ANDROID__
++#define NUM_COLMODELS 20000  // reSA: limite ampliado para mods (PC: 10150)
++#else
+ #define NUM_COLMODELS 10150  // real name unknown
++#endif
+ #define NUM_TASKS 500  // real name unknown
+ #define NUM_EVENTS 200  // real name unknown
+ #define NUM_POINTROUTES 64  // real name unknown
 diff --git a/src/Game/Core/dma.h b/src/Game/Core/dma.h
 index c66b04d..33c4d3c 100644
 --- a/src/Game/Core/dma.h
@@ -612,7 +1394,7 @@ index c66b04d..33c4d3c 100644
  #define HUD_PLAYERINFO_WANTED_STAR_SPACING 18.0f
  #define HUD_PLAYERINFO_WANTED_SCALE_X 0.605f
 diff --git a/src/Game/FrontEnd/Frontend.cpp b/src/Game/FrontEnd/Frontend.cpp
-index 715c6b5..631c30c 100644
+index 715c6b5..64e1e9b 100644
 --- a/src/Game/FrontEnd/Frontend.cpp
 +++ b/src/Game/FrontEnd/Frontend.cpp
 @@ -129,8 +129,14 @@ CMenuManager::CMenuManager()
@@ -630,7 +1412,68 @@ index 715c6b5..631c30c 100644
      ListSelection = 0;
      m_MainMenu = true;
      MousePosX = WinMousePosX;
-@@ -3267,7 +3273,11 @@ void CMenuManager::SetDefaultPreferences(int8 ScreenToDefault)
+@@ -1932,7 +1938,12 @@ void CMenuManager::PrintMap()
+     // DrawStandardMenus' do
+     CFont::SetWrapx(RsGlobal.screenWidth - StretchX(10.0f));
+     CFont::SetRightJustifyWrap(StretchX(10.0f));
++#ifdef __ANDROID__
++    // reSA: la ayuda de abajo son teclas de PC; en el movil el mapa tiene sus botones (MandoTactil.java)
++    if (InOptionsMenu && m_field30 >= 0)
++#else
+     if (InOptionsMenu)
++#endif
+     {
+         if (m_field30 >= 0)
+             DisplayHelperText("FEH_MPB");
+@@ -2677,6 +2688,14 @@ void CMenuManager::AdditionalOptionInput(bool8 *pGoUpMenu, bool8 *pGoDownMenu)
+ 
+             FrontEndMenuManager.DisplayingMap = true;
+ 
++#ifdef __ANDROID__
++            // reSA: arrastrar, ampliar y marcar con los dedos (native/sa/android/estado_juego.cpp)
++            if (m_field30 < 0)
++            {
++                void ResaMapaTactil();
++                ResaMapaTactil();
++            }
++#endif
+             float map_limit_top, map_limit_bottom, map_limit_left, map_limit_right;
+             CalculateMapLimits(&map_limit_top, &map_limit_bottom, &map_limit_left, &map_limit_right);
+ 
+@@ -2781,7 +2800,12 @@ void CMenuManager::AdditionalOptionInput(bool8 *pGoUpMenu, bool8 *pGoDownMenu)
+                      MAP_PRESS_DUE(LastMapPress)) ||
+                     CPad::GetPad(CurrentPadInUse)->GetMsWheelBackward())
+                 {
+-                    if (NEW_MAP_SCALE > MAP_MIN_SCALE)
++#ifdef __ANDROID__
++                    const float MinScale = RESA_MAP_MIN_SCALE;
++#else
++                    const float MinScale = MAP_MIN_SCALE;
++#endif
++                    if (NEW_MAP_SCALE > MinScale)
+                     {
+                         NEW_MAP_SCALE -= MAP_ZOOM_STEP;
+                         if (CPad::GetPad(CurrentPadInUse)->GetMsWheelBackward())
+@@ -2792,7 +2816,7 @@ void CMenuManager::AdditionalOptionInput(bool8 *pGoUpMenu, bool8 *pGoDownMenu)
+                         MAP_OFFSET_Y -= amount_to_adjust_y;
+                     }
+                     else
+-                        NEW_MAP_SCALE = MAP_MIN_SCALE;
++                        NEW_MAP_SCALE = MinScale;
+                 }
+ 
+                 CRadar::TransformRealWorldPointToRadarSpace(radarPt, CVector2D(CVector(m_field70, m_field74, 0.0f)));
+@@ -3005,6 +3029,9 @@ void CMenuManager::AdditionalOptionInput(bool8 *pGoUpMenu, bool8 *pGoDownMenu)
+                     MAP_OFFSET_Y -= map_limit_top - max_n;
+                 if (map_limit_bottom < max_s)
+                     MAP_OFFSET_Y += max_s - map_limit_bottom;
++#ifdef __ANDROID__
++                ResaLimitarMapa();
++#endif
+ 
+                 if (m_field70 > RADAR_MAP_HALF_WIDTH)
+                     m_field70 = RADAR_MAP_HALF_WIDTH;
+@@ -3267,7 +3294,11 @@ void CMenuManager::SetDefaultPreferences(int8 ScreenToDefault)
          m_PrefsMipMap = true;
          m_PrefsAntiAliasing = 1;
          m_PrefsAntiAliasingDisp = 1;
@@ -642,7 +1485,7 @@ index 715c6b5..631c30c 100644
          m_PrefsShowLegend = false;
          m_field24 = 0;
          m_PrefsResolutionDisp = m_PrefsResolution;
-@@ -3276,7 +3286,11 @@ void CMenuManager::SetDefaultPreferences(int8 ScreenToDefault)
+@@ -3276,7 +3307,11 @@ void CMenuManager::SetDefaultPreferences(int8 ScreenToDefault)
          m_PrefsShowSubtitles = false;
          break;
      case SCR_CONTROLLER_CONFIG_PC:
@@ -654,11 +1497,79 @@ index 715c6b5..631c30c 100644
          MousePointerStateHelper.SetUpAndDownInverted(false);
          CVehicle::m_bEnableMouseSteering = false;
          CCamera::m_fMouseAccelHorzntl = MOUSE_ACCEL_DEFAULT;
+@@ -3302,6 +3337,32 @@ void CMenuManager::CalculateMapLimits(float *pTop, float *pBottom, float *pLeft,
+     *pRight = (MAP_OFFSET_X + NEW_MAP_SCALE);
+ }
+ 
++#ifdef __ANDROID__
++bool CMenuManager::ResaEnMapa()
++{
++    return m_field5c && !m_MainMenu && CurrentScreen == SCR_MAP && InOptionsMenu && m_field30 < 0;
++}
++
++// reSA: como los limites del final de AdditionalOptionInput, y con el mapa mas pequeno que la ventana, centrado
++void CMenuManager::ResaLimitarMapa()
++{
++    float top, bottom, left, right;
++    CalculateMapLimits(&top, &bottom, &left, &right);
++    if (right - left <= MAP_WINDOW_RIGHT - MAP_WINDOW_LEFT)
++        MAP_OFFSET_X = MAP_CENTRE_X;
++    else if (left > MAP_WINDOW_LEFT)
++        MAP_OFFSET_X -= left - MAP_WINDOW_LEFT;
++    else if (right < MAP_WINDOW_RIGHT)
++        MAP_OFFSET_X += MAP_WINDOW_RIGHT - right;
++    if (bottom - top <= MAP_WINDOW_BOTTOM - MAP_WINDOW_TOP)
++        MAP_OFFSET_Y = MAP_CENTRE_Y;
++    else if (top > MAP_WINDOW_TOP)
++        MAP_OFFSET_Y -= top - MAP_WINDOW_TOP;
++    else if (bottom < MAP_WINDOW_BOTTOM)
++        MAP_OFFSET_Y += MAP_WINDOW_BOTTOM - bottom;
++}
++#endif
++
+ bool8 CMenuManager::HasLanguageChanged()
+ {
+     if (m_previousLanguage != m_PrefsLanguage)
+diff --git a/src/Game/FrontEnd/Frontend.h b/src/Game/FrontEnd/Frontend.h
+index e3a2c5f..6f902e5 100644
+--- a/src/Game/FrontEnd/Frontend.h
++++ b/src/Game/FrontEnd/Frontend.h
+@@ -274,6 +274,8 @@ enum
+ #define MAP_CENTRE_X 320.0f  // real name unknown
+ #define MAP_CENTRE_Y 224.0f  // real name unknown
+ #define MAP_MIN_SCALE 300.0f  // real name unknown
++// reSA: hasta donde se aleja en Android, el mapa entero a la vista (la mitad del alto de la ventana: issue #39)
++#define RESA_MAP_MIN_SCALE 164.0f
+ #define MAP_MAX_SCALE 1100.0f  // real name unknown
+ #define MAP_ZOOM_STEP 7.0f  // real name unknown
+ #define MAP_ZOOM_STEP_WHEEL 21.0f  // real name unknown
+@@ -585,6 +587,8 @@ public:
+     void DoSettingsBeforeStartingAGame();
+     void AdditionalOptionInput(bool8 *pGoUpMenu, bool8 *pGoDownMenu);
+     void ProcessUserInput(bool8 GoDownMenu, bool8 GoUpMenu, bool8 EnterMenuOption, bool8 GoBackOneMenu, Int8 LeftRight);
++    bool ResaEnMapa();  // reSA: el mapa de la pausa a la vista, sin su menu de leyenda abierto
++    void ResaLimitarMapa();  // reSA: el mapa no deja huecos en su ventana, o se centra si es mas pequeno
+     float StretchX(float x);
+     float StretchY(float y);
+     void SwitchToNewScreen(Int8 newCurrentScreen);
 diff --git a/src/Game/FrontEnd/Frontend_PC.cpp b/src/Game/FrontEnd/Frontend_PC.cpp
-index 2fbb564..096bf68 100644
+index 2fbb564..6b09322 100644
 --- a/src/Game/FrontEnd/Frontend_PC.cpp
 +++ b/src/Game/FrontEnd/Frontend_PC.cpp
-@@ -445,6 +445,17 @@ LONG WriteRegistryString(const char *name, const char *value);
+@@ -297,7 +297,12 @@ void CMenuManager::LoadSettings()
+         int32 PreviousLanguage = m_PrefsLanguage;
+         bool bLoaded = false;
+ 
++#ifdef __ANDROID__
++        // reSA (#7): con un gta_sa.set sin guardar aun (solo su cabecera), la vista vertical se quedaba invertida
++        MousePointerStateHelper.m_bUpAndDownInverted = false;
++#else
+         MousePointerStateHelper.m_bUpAndDownInverted = true;
++#endif
+         Version = 0;
+ 
+         // 29 bytes, as the original reads them: more than the strncmp below looks at (TopLineEmptyFile's 26)
+@@ -445,6 +450,17 @@ LONG WriteRegistryString(const char *name, const char *value);
  
  int32 GetFrameLimit()
  {
@@ -676,7 +1587,60 @@ index 2fbb564..096bf68 100644
      if (ChosenFrameLimit < 0)
      {
          char value[16];
-@@ -2514,6 +2525,26 @@ void CMenuManager::UserInput()
+@@ -514,7 +530,10 @@ static int32 GetAntiAliasingLevels(int32 *levels)
+     const int32 maxLevels = (int32)RwD3D9EngineGetMaxMultiSamplingLevels();
+     int32 count = 0;
+     for (int32 level = 1; level <= ANTIALIASING_MAX_LEVEL && level <= maxLevels; level++)
+-        levels[count++] = level;
++#ifdef __ANDROID__
++        if (level != 3)  // reSA: las GPU de los moviles no tienen 3 muestras
++#endif
++            levels[count++] = level;
+     if (count == 0)
+         levels[count++] = 1;
+     for (int32 i = 0; i < (int32)(sizeof(PortAntiAliasingLevels) / sizeof(PortAntiAliasingLevels[0])); i++)
+@@ -546,6 +565,12 @@ const char *GetAntiAliasingText(int32 level)
+ {
+     if (level == ANTIALIASING_FXAA_LEVEL)
+         return "FXAA";
++#ifdef __ANDROID__
++    if (level == 2)
++        return "2x";
++    if (level == 4)
++        return "4x";
++#endif
+     if (level == 8)
+         return "8x";
+     if (level == 16)
+@@ -682,6 +707,19 @@ bool8 CMenuManager::ProcessPCMenuOptions(int8 LeftRight, bool8 EnterMenuOption)
+         }
+         break;
+     case MENUOPT_ANTIALIASING:
++#ifdef __ANDROID__
++        // reSA (#6): un toque llega como Intro, sin izquierda ni derecha, y el de PC solo aplica entonces lo elegido con
++        // las flechas. Aqui un toque pasa al siguiente nivel, como el limite de cuadros, y se aplica al cambiarlo
++        {
++            ChangeAntiAliasingLevel(LeftRight < 0 ? -1 : 1);
++            m_PrefsAntiAliasing = m_PrefsAntiAliasingDisp;
++            SetFxaaSetting(m_PrefsAntiAliasing == ANTIALIASING_FXAA_LEVEL);
++            RwD3D9ChangeMultiSamplingLevels(m_PrefsAntiAliasing);
++            fprintf(stderr, "antialiasing: nivel %d (la GPU tiene hasta %u)\n", m_PrefsAntiAliasing,
++                    (unsigned)RwD3D9EngineGetMaxMultiSamplingLevels());
++            SaveSettings();
++        }
++#else
+         if (!EnterMenuOption)
+         {
+             ChangeAntiAliasingLevel(LeftRight > 0 ? 1 : -1);  // with the port's levels after PC's
+@@ -694,6 +732,7 @@ bool8 CMenuManager::ProcessPCMenuOptions(int8 LeftRight, bool8 EnterMenuOption)
+             CSettings__SetCurrentVideoMode(m_PrefsResolution);
+             SaveSettings();
+         }
++#endif
+         break;
+     case MENUOPT_FX_QUALITY:
+         if (g_fx.GetFxQuality() == FX_QUALITY_VERY_HIGH)
+@@ -2514,6 +2553,26 @@ void CMenuManager::UserInput()
              }
          }
  
@@ -704,13 +1668,18 @@ index 2fbb564..096bf68 100644
          {
              switch (MouseInBounds)
 diff --git a/src/Game/FrontEnd/Radar.cpp b/src/Game/FrontEnd/Radar.cpp
-index 3368c7b..3f7ab50 100644
+index 3368c7b..a98027e 100644
 --- a/src/Game/FrontEnd/Radar.cpp
 +++ b/src/Game/FrontEnd/Radar.cpp
-@@ -44,6 +44,18 @@
+@@ -44,6 +44,23 @@
  #include <stdio.h>
  #include "../Core/ModelIds.h"
  
++// reSA: el mapa de la pausa se dibuja estirado a toda la pantalla (StretchX, StretchY), tambien donde el HUD tiene su
++// propia escala (abajo): lo que se coloca sobre el mapa (iconos, bandas, la cruz) usa la del mapa, o sale corrido
++#define MAPA_MULT_X ((float)RsGlobal.screenWidth / DEFAULT_HUD_WIDTH)
++#define MAPA_MULT_Y ((float)RsGlobal.screenHeight / DEFAULT_HUD_HEIGHT)
++
 +#ifdef __ANDROID__
 +// reSA (pantalla panoramica): el HUD sin estirar. Su ancho de 640 se escala al ancho 4:3 de la altura de la pantalla, no
 +// al de la pantalla entera: lo anclado a la derecha (HUD_RIGHT_X) sigue a la derecha y lo centrado (screenWidth / 2) en
@@ -726,6 +1695,111 @@ index 3368c7b..3f7ab50 100644
  // The numbers left bare in this file (#4452) are Android's literals too: CRGBA colours and full alphas (255), the
  // shapes the comments at their functions explain (DrawRadarMask's corners, ShowRadarTraceWithHeight's arrows,
  // ClipRadarPoly's quads and the radar's corners as -1 to 1), CalculateBlipAlpha's fade (by 255 over 6 radar units, to
+@@ -645,14 +662,14 @@ void CRadar::LimitToMap(float *pXPos, float *pYPos)
+     else
+         limit_amount = FrontEndMenuManager.NEW_MAP_SCALE;
+ 
+-    if (*pXPos < (FrontEndMenuManager.MAP_OFFSET_X - limit_amount) * HUD_MULT_X)
+-        *pXPos = (FrontEndMenuManager.MAP_OFFSET_X - limit_amount) * HUD_MULT_X;
+-    if (*pXPos > (FrontEndMenuManager.MAP_OFFSET_X + limit_amount) * HUD_MULT_X)
+-        *pXPos = (FrontEndMenuManager.MAP_OFFSET_X + limit_amount) * HUD_MULT_X;
+-    if (*pYPos < (FrontEndMenuManager.MAP_OFFSET_Y - limit_amount) * HUD_MULT_Y)
+-        *pYPos = (FrontEndMenuManager.MAP_OFFSET_Y - limit_amount) * HUD_MULT_Y;
+-    if (*pYPos > HUD_MULT_Y * (limit_amount + FrontEndMenuManager.MAP_OFFSET_Y))
+-        *pYPos = HUD_MULT_Y * (limit_amount + FrontEndMenuManager.MAP_OFFSET_Y);
++    if (*pXPos < (FrontEndMenuManager.MAP_OFFSET_X - limit_amount) * MAPA_MULT_X)
++        *pXPos = (FrontEndMenuManager.MAP_OFFSET_X - limit_amount) * MAPA_MULT_X;
++    if (*pXPos > (FrontEndMenuManager.MAP_OFFSET_X + limit_amount) * MAPA_MULT_X)
++        *pXPos = (FrontEndMenuManager.MAP_OFFSET_X + limit_amount) * MAPA_MULT_X;
++    if (*pYPos < (FrontEndMenuManager.MAP_OFFSET_Y - limit_amount) * MAPA_MULT_Y)
++        *pYPos = (FrontEndMenuManager.MAP_OFFSET_Y - limit_amount) * MAPA_MULT_Y;
++    if (*pYPos > MAPA_MULT_Y * (limit_amount + FrontEndMenuManager.MAP_OFFSET_Y))
++        *pYPos = MAPA_MULT_Y * (limit_amount + FrontEndMenuManager.MAP_OFFSET_Y);
+ }
+ 
+ UInt8 CRadar::CalculateBlipAlpha(float AlphaMultiplier)
+@@ -1040,8 +1057,8 @@ void CRadar::ShowRadarTrace(float fXPos, float fYPos, UInt32 Size, UInt8 R, UInt
+ {
+     if (FrontEndMenuManager.DisplayingMap)
+     {
+-        fXPos = HUD_MULT_X * fXPos;
+-        fYPos = HUD_MULT_Y * fYPos;
++        fXPos = MAPA_MULT_X * fXPos;
++        fYPos = MAPA_MULT_Y * fYPos;
+         LimitToMap(&fXPos, &fYPos);
+     }
+ 
+@@ -1056,8 +1073,8 @@ void CRadar::ShowRadarTraceWithHeight(float fXPos, float fYPos, UInt32 Size, UIn
+ {
+     if (FrontEndMenuManager.DisplayingMap)
+     {
+-        fXPos = HUD_MULT_X * fXPos;
+-        fYPos = HUD_MULT_Y * fYPos;
++        fXPos = MAPA_MULT_X * fXPos;
++        fYPos = MAPA_MULT_Y * fYPos;
+         LimitToMap(&fXPos, &fYPos);
+     }
+ 
+@@ -1160,8 +1177,8 @@ void CRadar::DrawRotatingRadarSprite(CSprite2d *pSprite, float fXPos, float fYPo
+ {
+     if (FrontEndMenuManager.DisplayingMap)
+     {
+-        fXPos = HUD_MULT_X * fXPos;
+-        fYPos = HUD_MULT_Y * fYPos;
++        fXPos = MAPA_MULT_X * fXPos;
++        fYPos = MAPA_MULT_Y * fYPos;
+         LimitToMap(&fXPos, &fYPos);
+     }
+ 
+@@ -1554,10 +1571,10 @@ void CRadar::DrawAreaOnRadar(const CRect &rect, const CRGBA &rgba, bool bFullMap
+         TransformRadarPointToScreenSpace(sc[i], cliprd[i]);
+         if (FrontEndMenuManager.DisplayingMap)
+         {
+-            sc[i].x *= HUD_MULT_X;
+-            tc[i].x *= HUD_MULT_X;
+-            sc[i].y *= HUD_MULT_Y;
+-            tc[i].y *= HUD_MULT_Y;
++            sc[i].x *= MAPA_MULT_X;
++            tc[i].x *= MAPA_MULT_X;
++            sc[i].y *= MAPA_MULT_Y;
++            tc[i].y *= MAPA_MULT_Y;
+         }
+     }
+ 
+@@ -1751,8 +1768,8 @@ void CRadar::DrawRadarSprite(UInt16 SpriteID, float fXPos, float fYPos, UInt8 Al
+ {
+     if (FrontEndMenuManager.DisplayingMap)
+     {
+-        fXPos = HUD_MULT_X * fXPos;
+-        fYPos = HUD_MULT_Y * fYPos;
++        fXPos = MAPA_MULT_X * fXPos;
++        fYPos = MAPA_MULT_Y * fYPos;
+         LimitToMap(&fXPos, &fYPos);
+     }
+ 
+@@ -2569,9 +2586,9 @@ void CRadar::DrawBlips()
+     float PlayerHeading;
+     int32 nTrace;
+ 
+-    Int32 top = SCALE_HUD_Y(MAP_CURSOR_MOUSE_MARGIN);
++    Int32 top = (MAP_CURSOR_MOUSE_MARGIN * MAPA_MULT_Y);
+     Int32 bottom = HUD_BOTTOM_Y(MAP_CURSOR_MOUSE_MARGIN);
+-    Int32 left = SCALE_HUD_X(MAP_CURSOR_MOUSE_MARGIN);
++    Int32 left = (MAP_CURSOR_MOUSE_MARGIN * MAPA_MULT_X);
+     Int32 right = HUD_RIGHT_X(MAP_CURSOR_MOUSE_MARGIN);
+ 
+     SetupAirstripBlips();
+@@ -2610,8 +2627,8 @@ void CRadar::DrawBlips()
+             // resolution. screenPt is on the 640 x 448 screen here, but LimitToMap clamps a point on this one (its
+             // other callers scale theirs first), so at any other resolution the bounds were the wrong size for the
+             // point and moved the cross away from the place picked; its lines were 2 pixels wide at every resolution
+-            screenPt.x *= HUD_MULT_X;
+-            screenPt.y *= HUD_MULT_Y;
++            screenPt.x *= MAPA_MULT_X;
++            screenPt.y *= MAPA_MULT_Y;
+             LimitToMap(&screenPt.x, &screenPt.y);
+             CSprite2d::DrawRect(
+                 CRect(screenPt.x - SCALE_HUD_X(1.0f), 0.0f, screenPt.x + SCALE_HUD_X(1.0f), RsGlobal.screenHeight),
 diff --git a/src/Game/FrontEnd/Radar.h b/src/Game/FrontEnd/Radar.h
 index 6d17ec2..fd84bbf 100644
 --- a/src/Game/FrontEnd/Radar.h
@@ -746,10 +1820,10 @@ index 6d17ec2..fd84bbf 100644
  #define RADAR_HEIGHT 76.0f  // real name unknown
  
 diff --git a/src/Game/FrontEnd/hud.cpp b/src/Game/FrontEnd/hud.cpp
-index 223e18d..39f2904 100644
+index 223e18d..4b5ea94 100644
 --- a/src/Game/FrontEnd/hud.cpp
 +++ b/src/Game/FrontEnd/hud.cpp
-@@ -70,6 +70,18 @@ int IsInRange10To15(int n) // real name unknown: named from what it does; nothin
+@@ -70,6 +70,37 @@ int IsInRange10To15(int n) // real name unknown: named from what it does; nothin
  
  #include "../Control/darkel.h"
  
@@ -763,12 +1837,31 @@ index 223e18d..39f2904 100644
 +// y algo mas grande que en PC, que en un movil se ve de lejos y pequeno
 +#undef HUD_MULT_Y
 +#define HUD_MULT_Y ((float)RsGlobal.screenHeight / DEFAULT_HUD_HEIGHT * RESA_HUD_ESCALA)
++// el bloque de arriba a la derecha (reloj, arma, dinero, vida, estrellas) hacia el borde: 0 donde lo pone PC, 1 casi en
++// el borde (el editor de controles: MandoTactil.java, issue #41); el radar no se mueve
++static float gResaHudDerecha;
++extern "C" void resa_hud_derecha(float f)
++{
++    gResaHudDerecha = f < 0 ? 0 : f > 1 ? 1 : f;
++}
++#define RESA_HUD_DX (gResaHudDerecha * SCALE_HUD_X(HUD_PLAYERINFO_RIGHT_MARGIN) * 0.85f)
++// los textos de los scripts (DrawScriptText, issue #5): colocados en toda la pantalla como sus sprites y rectangulos
++// (CTheScripts::DrawScriptSpritesAndRectangles), y con las letras sin estirar ni agrandar
++#define RESA_SCRIPT_ANCHO (HUD_MULT_X / RESA_HUD_ESCALA)
++#define RESA_SCRIPT_X ((float)RsGlobal.screenWidth / DEFAULT_HUD_WIDTH)
++#define RESA_SCRIPT_Y ((float)RsGlobal.screenHeight / DEFAULT_HUD_HEIGHT)
++#else
++#define RESA_HUD_DX 0
++#define RESA_HUD_ESCALA 1.0f
++#define RESA_SCRIPT_ANCHO HUD_MULT_X
++#define RESA_SCRIPT_X HUD_MULT_X
++#define RESA_SCRIPT_Y HUD_MULT_Y
 +#endif
 +
  // The file's .bss, defined last to first of the original's (baa388-bab213), as the precompiled header lays out the
  // last defined first
  CSprite2d CHud::Sprites[HUD_END];
-@@ -982,7 +994,7 @@ void CHud::DrawAreaName()
+@@ -982,7 +1013,7 @@ void CHud::DrawAreaName()
                      CFont::SetColor(HudColour.GetRGB(HUD_COLOUR_LIGHTBLUE, ZoneTextAlpha));
  
                  CFont::PrintStringFromBottom(HUD_RIGHT_X(HUD_PLAYERINFO_RIGHT_MARGIN),
@@ -777,7 +1870,7 @@ index 223e18d..39f2904 100644
                  CFont::SetSlant(0.0f);
              }
              else
-@@ -1095,7 +1107,8 @@ void CHud::DrawVehicleName()
+@@ -1095,7 +1126,8 @@ void CHud::DrawVehicleName()
                  CFont::SetDropColor(CRGBA(0, 0, 0, VehicleNameTextAlpha));
  
                  if (CTheScripts::bDisplayHud)
@@ -787,6 +1880,102 @@ index 223e18d..39f2904 100644
                                         m_pVehicleNameToPrint);
  
                  CFont::SetSlant(0.0f);
+@@ -1466,9 +1498,9 @@ void CHud::DrawScriptText(Bool8 bBeforeFade)
+             if (CTheScripts::IntroTextLines[loop].ScriptTextBeforeFade == bBeforeFade)
+             {
+                 CFont::SetScale(CTheScripts::IntroTextLines[loop].ScriptTextXScale *
+-                                    HUD_MULT_X,
++                                    RESA_SCRIPT_ANCHO,
+                                 CTheScripts::IntroTextLines[loop].ScriptTextYScale *
+-                                    HUD_MULT_Y * 0.5f);
++                                    RESA_SCRIPT_Y * 0.5f);
+                 CFont::SetColor(CTheScripts::IntroTextLines[loop].ScriptTextColor);
+ 
+                 CFont::SetJustify(CTheScripts::IntroTextLines[loop].ScriptTextJustify);
+@@ -1481,9 +1513,9 @@ void CHud::DrawScriptText(Bool8 bBeforeFade)
+                     CFont::SetOrientation(FO_LEFT);
+ 
+                 CFont::SetWrapx(CTheScripts::IntroTextLines[loop].ScriptTextWrapX *
+-                                HUD_MULT_X);
++                                RESA_SCRIPT_X);
+                 CFont::SetCentreSize(CTheScripts::IntroTextLines[loop].ScriptTextCentreSize *
+-                                     HUD_MULT_X);
++                                     RESA_SCRIPT_X);
+                 CFont::SetBackground(CTheScripts::IntroTextLines[loop].ScriptTextBackgrnd, false);
+                 CFont::SetBackgroundColor(CTheScripts::IntroTextLines[loop].ScriptTextBackgrndColor);
+                 CFont::SetProportional(CTheScripts::IntroTextLines[loop].ScriptTextProportional);
+@@ -1505,9 +1537,9 @@ void CHud::DrawScriptText(Bool8 bBeforeFade)
+ 
+                 CFont::PrintString(
+                     RsGlobal.screenWidth - (DEFAULT_HUD_WIDTH - CTheScripts::IntroTextLines[loop].ScriptTextAtX) *
+-                                               HUD_MULT_X,
++                                               RESA_SCRIPT_X,
+                     RsGlobal.screenHeight - (DEFAULT_HUD_HEIGHT - CTheScripts::IntroTextLines[loop].ScriptTextAtY) *
+-                                                HUD_MULT_Y,
++                                                RESA_SCRIPT_Y,
+                     TempString);
+ 
+                 CFont::SetEdge(0);
+@@ -2060,6 +2092,11 @@ void CHud::DrawWeaponIcon(CPed *pPed, Int32 x, Int32 y, float fAlpha)
+     }
+ }
+ 
++#ifdef __ANDROID__
++#pragma push_macro("HUD_RIGHT_X")
++#undef HUD_RIGHT_X
++#define HUD_RIGHT_X(x) (SCREEN_WIDTH - SCALE_HUD_X(x) + RESA_HUD_DX)
++#endif
+ void CHud::DrawWanted()
+ {
+     // the stars are hidden for the frame the wanted level changes in
+@@ -2423,8 +2460,8 @@ void CHud::DrawCrossHairs()
+                 if (FindPlayerPed()->GetWeapon()->m_eWeaponType == WEAPONTYPE_CAMERA ||
+                     CTheScripts::bDrawCrossHair == SCRIPT_CROSSHAIR_CAMERA)
+                 {
+-                    fSizex = SCALE_HUD_X(HUD_CAMERA_SCOPE_WIDTH);
+-                    fSizey = SCALE_HUD_Y(HUD_CAMERA_SCOPE_HEIGHT);
++                    fSizex = SCALE_HUD_X(HUD_CAMERA_SCOPE_WIDTH) / RESA_HUD_ESCALA;
++                    fSizey = SCALE_HUD_Y(HUD_CAMERA_SCOPE_HEIGHT) / RESA_HUD_ESCALA;
+                     // Accepted as readable (maintainer, 2026-11-24; was FAKEMATCH #2197).
+                     // zeroed in each arm, not once after them: cl merges the two copies, but
+                     // only after the frame is packed, and the original's frame has 7 references to each offset
+@@ -2432,8 +2469,9 @@ void CHud::DrawCrossHairs()
+                 }
+                 else
+                 {
+-                    fSizex = SCALE_HUD_X(HUD_SNIPER_SCOPE_SIZE);
+-                    fSizey = SCALE_HUD_Y(HUD_SNIPER_SCOPE_SIZE);
++                    // reSA (#48): el tamano de PC, que llena la altura; con la escala del HUD se salia de la pantalla
++                    fSizex = SCALE_HUD_X(HUD_SNIPER_SCOPE_SIZE) / RESA_HUD_ESCALA;
++                    fSizey = SCALE_HUD_Y(HUD_SNIPER_SCOPE_SIZE) / RESA_HUD_ESCALA;
+                     fOffsetx = fOffsety = 0.0f;
+                 }
+ 
+@@ -2647,7 +2685,7 @@ void CHud::DrawPlayerInfo()
+ 
+     if (m_WeaponState != ZONE_OFF)
+     {
+-        DrawWeaponIcon(pPlayerPed, RsGlobal.screenWidth - (SCALE_HUD_X(HUD_PLAYERINFO_RIGHT_MARGIN) + RsGlobal.screenWidth * HUD_WEAPON_ICON_SCREEN_PART),
++        DrawWeaponIcon(pPlayerPed, RsGlobal.screenWidth - (SCALE_HUD_X(HUD_PLAYERINFO_RIGHT_MARGIN) + RsGlobal.screenWidth * HUD_WEAPON_ICON_SCREEN_PART) + RESA_HUD_DX,
+                        SCALE_HUD_Y(HUD_PLAYERINFO_WEAPON_Y), alpha);
+         if (CWorld::Players[1].pPed)
+             DrawWeaponIcon(CWorld::Players[1].pPed, RsGlobal.screenWidth - (SCALE_HUD_X(HUD_PLAYERINFO_RIGHT_MARGIN) + HUD_PLAYERINFO_PLAYER2_WEAPON_X_OFFSET),
+@@ -2656,7 +2694,7 @@ void CHud::DrawPlayerInfo()
+         // Accepted as the original's (PC-only brackets, class B, #3296, maintainer 2026-11-20; was FAKEMATCH #1622).
+         // Only the doubled parentheses give the original's order of the sum
+         DrawWeaponAmmo(pPlayerPed,
+-                       RsGlobal.screenWidth - (((RsGlobal.screenWidth * HUD_WEAPON_ICON_SCREEN_PART)) + SCALE_HUD_X(HUD_PLAYERINFO_RIGHT_MARGIN)) + (SCALE_HUD_X(HUD_PLAYERINFO_WEAPON_ICON_WIDTH) * 0.5f),
++                       RsGlobal.screenWidth - (((RsGlobal.screenWidth * HUD_WEAPON_ICON_SCREEN_PART)) + SCALE_HUD_X(HUD_PLAYERINFO_RIGHT_MARGIN)) + (SCALE_HUD_X(HUD_PLAYERINFO_WEAPON_ICON_WIDTH) * 0.5f) + RESA_HUD_DX,
+                        SCALE_HUD_Y(HUD_PLAYERINFO_WEAPON_Y) + SCALE_HUD_Y(HUD_PLAYERINFO_AMMO_Y_OFFSET), alpha);
+         if (CWorld::Players[1].pPed)
+             DrawWeaponAmmo(CWorld::Players[1].pPed,
+@@ -2664,3 +2702,6 @@ void CHud::DrawPlayerInfo()
+                            GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y(HUD_PLAYERINFO_PLAYER2_WEAPON_Y) + SCALE_HUD_Y(HUD_PLAYERINFO_AMMO_Y_OFFSET), 12), alpha);
+     }
+ }
++#ifdef __ANDROID__
++#pragma pop_macro("HUD_RIGHT_X")
++#endif
 diff --git a/src/Game/FrontEnd/hud.h b/src/Game/FrontEnd/hud.h
 index 74a5bd1..8ca1453 100644
 --- a/src/Game/FrontEnd/hud.h
@@ -821,11 +2010,194 @@ index 74a5bd1..8ca1453 100644
  #define HUD_HELP_BOX_WIDTH 200.0f  // real name unknown
  #define HUD_HELP_BOX_Y_OFFSET 150.0f  // real name unknown
  #define HUD_HELP_BOX_OFFSET_SCALE 0.6f  // real name unknown
+diff --git a/src/Game/ModelInfo/ModelInfo.h b/src/Game/ModelInfo/ModelInfo.h
+index cdf234f..7ff3864 100644
+--- a/src/Game/ModelInfo/ModelInfo.h
++++ b/src/Game/ModelInfo/ModelInfo.h
+@@ -32,16 +32,48 @@ class CWeaponModelInfo;
+ #define NUM_MODEL_INFOS 20000
+ 
+ // the model info stores' sizes (ModelInfo.cpp). Real names unknown: Android has the literals
++#ifdef __ANDROID__
++#define NUM_ATOMIC_MODEL_INFOS 20000  // reSA: limite ampliado para mods (PC: 14000)
++#else
+ #define NUM_ATOMIC_MODEL_INFOS 14000  // real name unknown
++#endif
++#ifdef __ANDROID__
++#define NUM_DAMAGE_ATOMIC_MODEL_INFOS 200  // reSA: limite ampliado para mods (PC: 70)
++#else
+ #define NUM_DAMAGE_ATOMIC_MODEL_INFOS 70  // real name unknown
++#endif
+ #define NUM_LOD_ATOMIC_MODEL_INFOS 1  // real name unknown
++#ifdef __ANDROID__
++#define NUM_TIME_MODEL_INFOS 500  // reSA: limite ampliado para mods (PC: 169)
++#else
+ #define NUM_TIME_MODEL_INFOS 169  // real name unknown
++#endif
+ #define NUM_LOD_TIME_MODEL_INFOS 1  // real name unknown
++#ifdef __ANDROID__
++#define NUM_WEAPON_MODEL_INFOS 80  // reSA: limite ampliado para mods (PC: 51)
++#else
+ #define NUM_WEAPON_MODEL_INFOS 51  // real name unknown
++#endif
++#ifdef __ANDROID__
++#define NUM_CLUMP_MODEL_INFOS 300  // reSA: limite ampliado para mods (PC: 92)
++#else
+ #define NUM_CLUMP_MODEL_INFOS 92  // real name unknown
++#endif
++#ifdef __ANDROID__
++#define NUM_VEHICLE_MODEL_INFOS 500  // reSA: limite ampliado para mods (PC: 212)
++#else
+ #define NUM_VEHICLE_MODEL_INFOS 212  // real name unknown
++#endif
++#ifdef __ANDROID__
++#define NUM_PED_MODEL_INFOS 350  // reSA: limite ampliado para mods (PC: 278)
++#else
+ #define NUM_PED_MODEL_INFOS 278  // real name unknown
++#endif
++#ifdef __ANDROID__
++#define NUM_2DEFFECTS 1000  // reSA: limite ampliado para mods (PC: 100)
++#else
+ #define NUM_2DEFFECTS 100  // real name unknown: the 2d effects the models' own effects come from (ms_2dEffectStore)
++#endif
+ 
+ // Initialise's LOD distance for the car parts and body parts above. Real name unknown: Android has the literal
+ #define CAR_PART_LOD_DISTANCE 80.0f  // real name unknown
+diff --git a/src/Game/ModelInfo/VehicleModelInfo.cpp b/src/Game/ModelInfo/VehicleModelInfo.cpp
+index 26b16d9..76323f1 100644
+--- a/src/Game/ModelInfo/VehicleModelInfo.cpp
++++ b/src/Game/ModelInfo/VehicleModelInfo.cpp
+@@ -2079,3 +2079,103 @@ void CVehicleModelInfo::SetupLightFlags(CVehicle *pVehicle)
+     ms_lightsOn[REAR_RIGHT_LIGHT] = pVehicle->m_bLightOnRR;
+     ms_lightsOn[REAR_LEFT_LIGHT] = pVehicle->m_bLightOnRL;
+ }
++
++
++#ifdef __ANDROID__
++#include <stdio.h>
++// reSA (limit adjuster): los vehiculos de los mods con ids fuera de 400-611. Las tablas del juego por vehiculo (el
++// sonido, gVehicleAudioSettings) van de 400 en adelante: uno nuevo usa la de su coche padre, el del juego que comparte
++// su handling o, si su handling es nuevo, uno de su tipo
++static int16 gResaPadre[NUM_MODEL_INFOS];
++
++static int32 PadrePorTipo(int32 tipo)
++{
++    switch (tipo)
++    {
++    case VEHICLE_TYPE_MONSTERTRUCK: return MODEL_MONSTER;
++    case VEHICLE_TYPE_QUADBIKE: return MODEL_QUAD;
++    case VEHICLE_TYPE_HELI: return MODEL_MAVERICK;
++    case VEHICLE_TYPE_PLANE: return MODEL_DODO;
++    case VEHICLE_TYPE_BOAT: return MODEL_DINGHY;
++    case VEHICLE_TYPE_TRAIN: return MODEL_FREIGHT;
++    case VEHICLE_TYPE_FAKE_PLANE: return MODEL_RCBARON;
++    case VEHICLE_TYPE_BIKE: return MODEL_PCJ600;
++    case VEHICLE_TYPE_BMX: return MODEL_BMX;
++    case VEHICLE_TYPE_TRAILER: return MODEL_ARTICT1;
++    default: return MODEL_ADMIRAL;
++    }
++}
++
++int32 ResaVehiculoBase(int32 modelo)
++{
++    if (modelo >= MODEL_LANDSTAL && modelo <= MODEL_UTILTR1)
++        return modelo;
++    if (modelo >= 0 && modelo < NUM_MODEL_INFOS && gResaPadre[modelo])
++        return gResaPadre[modelo];
++    return MODEL_ADMIRAL;
++}
++
++// el handling que vale para un tipo de vehiculo: las motos, quads y bicis leen su tabla de motos, los aviones y
++// helicopteros la de aviones, los barcos la de barcos
++static bool HandlingValido(int32 handling, int32 tipo)
++{
++    if (handling < 0 || handling >= gResaNumHandling)
++        return false;
++    switch (tipo)
++    {
++    case VEHICLE_TYPE_BIKE:
++    case VEHICLE_TYPE_BMX:
++    case VEHICLE_TYPE_QUADBIKE:
++        return handling >= VT_BIKE && handling <= VT_FREEWAY;
++    case VEHICLE_TYPE_HELI:
++    case VEHICLE_TYPE_PLANE:
++        return handling >= VT_SEAPLANE && handling <= VT_RCRAIDER;
++    case VEHICLE_TYPE_BOAT:
++        return handling >= VT_PREDATOR && handling <= VT_SEAPLANE;
++    default:
++        return true;
++    }
++}
++
++void ResaVehiculoNuevo(int32 modelo, CVehicleModelInfo *pModel, const char *handling)
++{
++    int32 id = ResaHandlingId(handling, false);
++    int32 tipo = pModel->GetVehicleClass();
++    bool delJuego = modelo >= MODEL_LANDSTAL && modelo <= MODEL_UTILTR1;
++    int32 padre = 0;
++    if (!delJuego)
++    {
++        // el del juego que tiene el mismo handling y es del mismo tipo; si no, uno de su tipo
++        for (int32 m = MODEL_LANDSTAL; m <= MODEL_UTILTR1 && id >= 0 && !padre; m++)
++        {
++            CBaseModelInfo *pInfo = CModelInfo::GetModelInfo(m);
++            if (pInfo && pInfo->GetModelType() == MI_TYPE_VEHICLE &&
++                ((CVehicleModelInfo *)pInfo)->GetHandlingId() == id &&
++                ((CVehicleModelInfo *)pInfo)->GetVehicleClass() == tipo)
++                padre = m;
++        }
++        if (!padre)
++            padre = PadrePorTipo(tipo);
++        if (modelo >= 0 && modelo < NUM_MODEL_INFOS)
++            gResaPadre[modelo] = (int16)padre;
++    }
++    if (!HandlingValido(id, tipo))
++    {
++        int32 base = delJuego ? PadrePorTipo(tipo) : padre;
++        CBaseModelInfo *pInfo = CModelInfo::GetModelInfo(base);
++        int32 otro = pInfo && pInfo->GetModelType() == MI_TYPE_VEHICLE ? ((CVehicleModelInfo *)pInfo)->GetHandlingId() : -1;
++        if (!HandlingValido(otro, tipo))
++            otro = tipo == VEHICLE_TYPE_BMX ? VT_BMX
++                   : (tipo == VEHICLE_TYPE_BIKE || tipo == VEHICLE_TYPE_QUADBIKE) ? VT_BIKE
++                   : (tipo == VEHICLE_TYPE_HELI || tipo == VEHICLE_TYPE_PLANE) ? VT_SEAPLANE
++                   : tipo == VEHICLE_TYPE_BOAT ? VT_PREDATOR : VT_LANDSTAL;
++        fprintf(stderr, "limites: el vehiculo %d trae el handling %s, que %s: usa el del %d\n", modelo, handling, id < 0 ? "no esta en handling.cfg" : "no vale para su tipo",
++                base);
++        id = otro;
++    }
++    if (!delJuego)
++        fprintf(stderr, "limites: vehiculo nuevo %d (handling %s), tipo %d, coche padre %d\n", modelo, handling, tipo,
++                padre);
++    pModel->SetHandlingId(id);
++}
++#endif
+diff --git a/src/Game/ModelInfo/VehicleModelInfo.h b/src/Game/ModelInfo/VehicleModelInfo.h
+index e15fc75..018330b 100644
+--- a/src/Game/ModelInfo/VehicleModelInfo.h
++++ b/src/Game/ModelInfo/VehicleModelInfo.h
+@@ -190,7 +190,17 @@ enum VehiclePartPosn
+ 
+ // AddVehicleRemapTxd's model search: the vehicles' ids, from the first (MODEL_LANDSTAL) to past the last. Real name
+ // unknown: Android has the literal
++#ifdef __ANDROID__
++// reSA (limit adjuster): los vehiculos de los mods pueden tener cualquier id libre
++// GetModelInfo(name, start, end) mira hasta end incluido
++#define VEHICLE_REMAP_SEARCH_LAST_MODEL (NUM_MODEL_INFOS - 1)
++// el vehiculo del juego (400-611) cuyas tablas (sonido...) usa uno de un mod fuera de ese rango: el que comparte su
++// handling, o uno de su tipo
++int32 ResaVehiculoBase(int32 modelo);
++void ResaVehiculoNuevo(int32 modelo, class CVehicleModelInfo *pModel, const char *handling);
++#else
+ #define VEHICLE_REMAP_SEARCH_LAST_MODEL 630  // real name unknown
++#endif
+ 
+ class CVehicle;
+ 
 diff --git a/src/Game/Renderer/Draw.cpp b/src/Game/Renderer/Draw.cpp
-index b982fa8..d65b708 100644
+index b982fa8..2515acc 100644
 --- a/src/Game/Renderer/Draw.cpp
 +++ b/src/Game/Renderer/Draw.cpp
-@@ -35,8 +35,9 @@ float CDraw::CalculateAspectRatio()
+@@ -35,11 +35,23 @@ float CDraw::CalculateAspectRatio()
      {
          // both arms are the same, but the original still reads m_WideScreenOn on this path, which only identical arms
          // give (CCamera::AvoidTheGeometry has identical arms on m_PrefsUseWideScreen, docs/symptoms 2026-11-09-0313)
@@ -837,6 +2209,68 @@ index b982fa8..d65b708 100644
          else
              ms_fAspectRatio = WIDESCREEN_ASPECTRATIO;
      }
++#ifdef __ANDROID__
++    // reSA (#38): sin la opcion panoramica, PC daba 4:3 fijo, que en una pantalla de movil estira la imagen a lo
++    // ancho. Aqui tambien es la relacion real; con las franjas negras de las escenas, la misma proporcion que PC
++    // quita a su 4:3 (5:4 sobre 4:3)
++    else if (RsGlobal.screenWidth > 0 && RsGlobal.screenHeight > 0)
++    {
++        ms_fAspectRatio = (float)RsGlobal.screenWidth / (float)RsGlobal.screenHeight;
++        if (TheCamera.m_WideScreenOn)
++            ms_fAspectRatio *= WIDESCREEN_BORDERS_ASPECTRATIO / DEFAULT_ASPECTRATIO;
++    }
++#endif
+     else
+     {
+         if (TheCamera.m_WideScreenOn)
+diff --git a/src/Game/Renderer/PostEffects.cpp b/src/Game/Renderer/PostEffects.cpp
+index 318b17d..a9247c1 100644
+--- a/src/Game/Renderer/PostEffects.cpp
++++ b/src/Game/Renderer/PostEffects.cpp
+@@ -677,7 +677,13 @@ void CPostEffects::Render()
+     col2.green = MAX(MIN(col2.green, 255.0f), 0.0f);
+     col2.blue = MAX(MIN(col2.blue, 255.0f), 0.0f);
+ 
++#ifdef __ANDROID__
++    // reSA: un mod de graficos puede poner su filtro de color (native/sa/android/graficos.cpp)
++    bool ResaGraficosFiltroColor(RwRGBA c1, RwRGBA c2);
++    if (m_bColorEnable && !ResaGraficosFiltroColor(col, col2))
++#else
+     if (m_bColorEnable)
++#endif
+         ColourFilter(col, col2);
+ 
+     if (m_bDarknessFilter && !m_bNightVision && !m_bInfraredVision)
+@@ -853,6 +859,12 @@ void CPostEffects::Render()
+     if (m_bCCTV)
+         CCTV();
+ 
++#ifdef __ANDROID__
++    // reSA: los pases finales de los mods de graficos, antes del HUD (native/sa/android/graficos.cpp)
++    void ResaGraficosFinal(RwRGBA c1, RwRGBA c2);
++    ResaGraficosFinal(col, col2);
++#endif
++
+     static bool8 m_SavePhotoInGallery;
+     static bool8 done_wait_one_frame;
+     if (CWeapon::ms_bTakePhoto && FrontEndMenuManager.m_field5f)
+diff --git a/src/Game/Renderer/Streaming.h b/src/Game/Renderer/Streaming.h
+index e1be40b..563276f 100644
+--- a/src/Game/Renderer/Streaming.h
++++ b/src/Game/Renderer/Streaming.h
+@@ -116,6 +116,12 @@ struct CStreamingFile
+ 
+ class CStreaming
+ {
++#ifdef __ANDROID__
++public:
++    static int32 ResaMemoriaUsada() { return ms_memoryUsed; }  // reSA: para el registro (estado_juego.cpp)
++
++private:
++#endif
+     // ms_files is private in libGTASA's DWARF, which has no friend records: CStreamingInfo::GetCdPosn and
+     // GetCdPosnAndSize read it directly, and Android's Streaming.h makes CStreamingInfo a friend
+     friend class CStreamingInfo;
 diff --git a/src/Game/Renderer/streaming.cpp b/src/Game/Renderer/streaming.cpp
 index 06b0509..33c0491 100644
 --- a/src/Game/Renderer/streaming.cpp
@@ -910,6 +2344,102 @@ index 2a0b712..b9bc2d9 100644
          {
              ScriptIndex = GetScriptIndexFromPointer(pCurrActiveScript);
              CGenericGameStorage::SaveDataToWorkBuffer(&ScriptIndex, sizeof(ScriptIndex));
+diff --git a/src/Game/Task/TaskPlayer.cpp b/src/Game/Task/TaskPlayer.cpp
+index 36cc0d8..e1fe15a 100644
+--- a/src/Game/Task/TaskPlayer.cpp
++++ b/src/Game/Task/TaskPlayer.cpp
+@@ -1594,6 +1594,16 @@ bool CTaskSimpleSwim::ProcessPed(CPed *pPed)
+ // 1944, the declaration's line, where `/= 128.0f` on a line of its own had stood in for it). With it, all fourteen
+ // player-data reads are Android's GetPlayerData() (libGTASA inlines it at 1938, 1954, 2060, 2124, 2166, 2173 and 2202;
+ // the other reads' loads are CSE'd), where `/=` needed the first four as direct m_pPlayerData reads (#2193).
++#ifdef __ANDROID__
++// reSA (#45): CJ nada hacia donde empuja el stick izquierdo, visto desde la camara, como cuando anda. El de PC con la
++// camara de raton (la tactil) solo avanzaba hacia delante con el stick, y de lado no hacia nada; con la de mando el
++// stick lo giraba en vez de llevarlo. En la superficie son los controles de dos jugadores de PC, y bajo el agua los de
++// raton (hacia donde mira la camara) con el stick sumado
++#define RESA_NADAR_CON_CAMARA 1
++#else
++#define RESA_NADAR_CON_CAMARA 0
++#endif
++
+ void CTaskSimpleSwim::ProcessControlInput(CPlayerPed *pPlayerPed)
+ {
+     if (!m_bAddedIdleAnim || !m_bAnimsReferenced)
+@@ -1624,7 +1634,7 @@ void CTaskSimpleSwim::ProcessControlInput(CPlayerPed *pPlayerPed)
+             m_fDiveSurfaceSpeed = 0.0f;
+         break;
+     case SWIM_UNDERWATER:
+-        if (CCamera::m_bUseMouse3rdPerson)
++        if (CCamera::m_bUseMouse3rdPerson || RESA_NADAR_CON_CAMARA)
+         {
+             CVector vecCamFront = TheCamera.Cams[TheCamera.ActiveCam].Front;
+             if (TheCamera.GetLookDirection() != LOOKING_FORWARD)
+@@ -1634,6 +1644,15 @@ void CTaskSimpleSwim::ProcessControlInput(CPlayerPed *pPlayerPed)
+             }
+ 
+             pPlayerPed->m_fDesiredHeading = CMaths::ATan2(-vecCamFront.x, vecCamFront.y);
++#ifdef __ANDROID__
++            float fResaStickTurn = 0.0f;
++            if (moveBlendRatio > 0.2f)
++            {
++                fResaStickTurn = CMaths::ATan2(-vec2DStickVector.x, -vec2DStickVector.y);
++                pPlayerPed->m_fDesiredHeading =
++                    CGeneral::LimitRadianAngle(pPlayerPed->m_fDesiredHeading + fResaStickTurn);
++            }
++#endif
+ 
+             vec2DStickVector.x = -(pPlayerPed->m_fDesiredHeading - pPlayerPed->m_fCurrentHeading);
+             if (vec2DStickVector.x > PI)
+@@ -1647,6 +1666,9 @@ void CTaskSimpleSwim::ProcessControlInput(CPlayerPed *pPlayerPed)
+             m_fRollTorso += SWIM_TORSO_ROLL_RATE * vec2DStickVector.x * CTimer::GetTimeStep();
+ 
+             float fCameraDiveAngle = CMaths::ASin(vecCamFront.z);
++#ifdef __ANDROID__
++            fCameraDiveAngle *= CMaths::Cos(fResaStickTurn);  // de lado, a nivel; hacia atras, al reves
++#endif
+             vec2DStickVector.y = fCameraDiveAngle - m_fDiveAngle;
+ 
+             vec2DStickVector.y = CMaths::Min(1.0f, CMaths::Max(-1.0f, vec2DStickVector.y * SWIM_MOUSE_STICK_SCALE));
+@@ -1697,7 +1719,7 @@ void CTaskSimpleSwim::ProcessControlInput(CPlayerPed *pPlayerPed)
+     case SWIM_CRAWL:
+     {
+         bool b2PlayerControls = false;
+-        if (CGameLogic::IsPlayerUse2PlayerControls(pPlayerPed))
++        if (CGameLogic::IsPlayerUse2PlayerControls(pPlayerPed) || RESA_NADAR_CON_CAMARA)
+         {
+             b2PlayerControls = true;
+             if (moveBlendRatio > 0.0f)
+@@ -1742,7 +1764,7 @@ void CTaskSimpleSwim::ProcessControlInput(CPlayerPed *pPlayerPed)
+             }
+         }
+ 
+-        if (CCamera::m_bUseMouse3rdPerson)
++        if (CCamera::m_bUseMouse3rdPerson && !RESA_NADAR_CON_CAMARA)
+         {
+             pPlayerPed->m_fDesiredHeading = CMaths::ATan2(-TheCamera.Cams[TheCamera.ActiveCam].Front.x,
+                                                           TheCamera.Cams[TheCamera.ActiveCam].Front.y);
+diff --git a/src/Game/Templates/Pool.h b/src/Game/Templates/Pool.h
+index 8a1f73e..8e5b4b6 100644
+--- a/src/Game/Templates/Pool.h
++++ b/src/Game/Templates/Pool.h
+@@ -221,9 +221,17 @@ inline T *CPool<T, S>::GetAt(int32 index)
+     // commands), and PC reads the byte before the flags' block. If that byte happens to be 0xff (the allocator's, or
+     // whatever lies before the block), it returns the slot before the storage as an entity, which the caller reads and
+     // writes. Android tests for it, as here
++#ifdef __ANDROID__
++    // reSA: tambien un handle que se sale del pool (uno basura, un float leido como handle) da NULL
++    if (index >= 0 && (index >> POOL_INDEX_SHIFT) < m_nSize &&
++        m_aFlags[index >> POOL_INDEX_SHIFT] == (index & POOL_INDEX_FLAGS_MASK))
++        return (T *)&m_aStorage[index >> POOL_INDEX_SHIFT];
++    return NULL;
++#else
+     if (index >= 0 && m_aFlags[index >> POOL_INDEX_SHIFT] == (index & POOL_INDEX_FLAGS_MASK))
+         return (T *)&m_aStorage[index >> POOL_INDEX_SHIFT];
+     return NULL;
++#endif
+ }
+ 
+ // the DWARF's SetNotFreeAt has no slot local, and a FreeIndexSet that nothing reads (always false)
 diff --git a/src/Game/Text/text.cpp b/src/Game/Text/text.cpp
 index 7322239..6b2edd3 100644
 --- a/src/Game/Text/text.cpp
@@ -939,3 +2469,164 @@ index 7322239..6b2edd3 100644
      if (Ident[0] == ' ' || Ident[0] == 0)
      {
          sprintf(ErrorString, "");
+diff --git a/src/Game/Vehicles/cargen.h b/src/Game/Vehicles/cargen.h
+index 102641c..7f9b673 100644
+--- a/src/Game/Vehicles/cargen.h
++++ b/src/Game/Vehicles/cargen.h
+@@ -65,7 +65,11 @@ public:
+ #define CARGEN_FARM_VEHICLE_NODE_RANGE 20.0f  // real name unknown
+ #define CARGEN_FARM_VEHICLE_CRUISE_SPEED 7  // real name unknown
+ #define CARGEN_MAX_BLOCKING_OBJECTS 8  // real name unknown
++#ifdef __ANDROID__
++#define CARGEN_LAST_VEHICLE_MODEL (NUM_MODEL_INFOS - 1)  // reSA: los vehiculos de los mods (PC: 630)
++#else
+ #define CARGEN_LAST_VEHICLE_MODEL 630  // real name unknown
++#endif
+ 
+ class CCarGenerator
+ {
+diff --git a/src/Game/Vehicles/handlingMgr.cpp b/src/Game/Vehicles/handlingMgr.cpp
+index b73ac6b..c845419 100644
+--- a/src/Game/Vehicles/handlingMgr.cpp
++++ b/src/Game/Vehicles/handlingMgr.cpp
+@@ -16,7 +16,11 @@
+ int32 handlingMgrUnreferencedWord;
+ 
+ const char *HandlingFilename = "HANDLING.CFG";
++#ifdef __ANDROID__
++char VehicleNames[RESA_HANDLING_MAX][MAX_KEYWORD_LENGTH] = {
++#else
+ char VehicleNames[VT_MAX][MAX_KEYWORD_LENGTH] = {
++#endif
+     "LANDSTAL", "BRAVURA",  "BUFFALO",  "LINERUN",   "PEREN",     "SENTINEL",  "DUMPER",    "FIRETRUK", "TRASH",
+     "STRETCH",  "MANANA",   "INFERNUS", "VOODOO",    "PONY",      "MULE",      "CHEETAH",   "AMBULAN",  "MOONBEAM",
+     "ESPERANT", "TAXI",     "WASHING",  "BOBCAT",    "MRWHOOP",   "BFINJECT",  "PREMIER",   "ENFORCER", "SECURICA",
+@@ -86,8 +90,27 @@ cHandlingDataMgr::cHandlingDataMgr()
+     memset(this, 0, sizeof(cHandlingDataMgr));
+ }
+ 
++#ifdef __ANDROID__
++int gResaNumHandling = VT_MAX;
++
++int ResaHandlingId(const char *nombre, bool crear)
++{
++    for (int i = 0; i < gResaNumHandling; i++)
++        if (!strncmp(nombre, VehicleNames[i], MAX_KEYWORD_LENGTH))
++            return i;
++    if (!crear || gResaNumHandling >= RESA_HANDLING_MAX || !nombre[0])
++        return -1;
++    strncpy(VehicleNames[gResaNumHandling], nombre, MAX_KEYWORD_LENGTH - 1);
++    return gResaNumHandling++;
++}
++#endif
++
+ int32 cHandlingDataMgr::GetHandlingId(const char *pName)
+ {
++#ifdef __ANDROID__
++    // reSA: los nombres nuevos de los mods tambien; -1 si no esta (el .ide toma el handling de su coche padre)
++    return ResaHandlingId(pName, false);
++#endif
+     int32 i;
+ 
+     for (i = 0; i < VT_MAX; i++)
+diff --git a/src/Game/Vehicles/handlingMgr.h b/src/Game/Vehicles/handlingMgr.h
+index b3fdd4a..9c1a2d3 100644
+--- a/src/Game/Vehicles/handlingMgr.h
++++ b/src/Game/Vehicles/handlingMgr.h
+@@ -239,8 +239,19 @@ typedef enum
+     VT_MAX,
+ } tVehicleType;
+ 
++#ifdef __ANDROID__
++// reSA (limit adjuster): handling.cfg puede traer coches con nombres nuevos (los de los mods), que toman los ids que
++// siguen a VT_MAX hasta 254 (los ids de handling van en un uint8). gResaNumHandling: los que hay (VT_MAX al empezar)
++#define RESA_HANDLING_MAX 255
++extern int gResaNumHandling;
++// el id de handling de un nombre (exacto), -1 si no esta; con crear, un coche nuevo toma el siguiente libre
++int ResaHandlingId(const char *nombre, bool crear);
++// handlingMgr.cpp's: handling.cfg's vehicle names
++extern char VehicleNames[RESA_HANDLING_MAX][MAX_KEYWORD_LENGTH];
++#else
+ // handlingMgr.cpp's: handling.cfg's vehicle names
+ extern char VehicleNames[VT_MAX][MAX_KEYWORD_LENGTH];
++#endif
+ 
+ // cHandlingDataMgr::m_aResistanceTable's indices (the DWARF's anonymous enum, handlingMgr.h:328)
+ enum
+@@ -459,7 +470,11 @@ public:
+     float m_fCoefficientOfRestitution;
+     float m_fWheelFriction;
+     float m_aResistanceTable[RT_MAX];
++#ifdef __ANDROID__
++    tHandlingData m_aHandlingData[RESA_HANDLING_MAX];
++#else
+     tHandlingData m_aHandlingData[VT_MAX];
++#endif
+     tBikeHandlingData m_aBikeHandlingData[NUM_BIKE_HANDLING_DATA];
+     tFlyingHandlingData m_aFlyingHandlingData[NUM_FLYING_HANDLING_DATA];
+     tBoatHandlingData m_aBoatHandlingData[NUM_BOAT_HANDLING_DATA];
+diff --git a/src/Game/win/event.cpp b/src/Game/win/event.cpp
+index 57f948f..b88ffea 100644
+--- a/src/Game/win/event.cpp
++++ b/src/Game/win/event.cpp
+@@ -619,6 +619,45 @@ static RsEventStatus KeyboardHandler(RsEvent event, void *param)
+ // unless the menu is up or pad one is mapped to pad two, and uses 0 for PadID when it isn't mapped. The flag is
+ // tested twice, once for PadID and once for UsingDebugPad: cl threads the second test, which lays the `PadID = 0`
+ // arm out after the loop's first call and jumps back from it, as the original does (one if/else for both doesn't).
++#ifdef __ANDROID__
++// window_sdl2.cpp: los 16 botones del mando tactil y los de los mandos fisicos, por separado
++extern "C" void resa_botones_por_mando(unsigned char *tactil, unsigned char *fisico);
++
++// reSA (#35): los botones de la pantalla van con la asignacion de fabrica del mando, la que esperan las disposiciones,
++// aunque el jugador cambie la suya; la suya es para el mando fisico
++static void ResaBotonesDeMandos()
++{
++    static CControllerConfig fabrica[NUM_OF_CONTROLLER_ACTIONS];
++    static bool hecha = false;
++    CControllerConfig delJugador[NUM_OF_CONTROLLER_ACTIONS][MAX_WAYS_OF_CONTROL];
++    unsigned char tactil[JOYBUTTON_SIXTEEN], fisico[JOYBUTTON_SIXTEEN];
++    resa_botones_por_mando(tactil, fisico);
++
++    for (RwInt32 i = 0; i < JOYBUTTON_SIXTEEN; i++)
++        if (fisico[i])
++            ControlsManager.AffectControllerStateOn_ButtonDown(i + 1, JOY_STICK);
++
++    memcpy(delJugador, ControlsManager.ConfigurationForAction, sizeof(delJugador));
++    if (!hecha)
++    {
++        hecha = true;
++        bool recien = ControlsManager.m_bJoyJustInitialised;
++        memset(ControlsManager.ConfigurationForAction, 0, sizeof(delJugador));
++        ControlsManager.InitDefaultControlConfigJoyPad(JOYBUTTON_SIXTEEN);
++        ControlsManager.m_bJoyJustInitialised = recien;
++        for (RwInt32 i = 0; i < NUM_OF_CONTROLLER_ACTIONS; i++)
++            fabrica[i] = ControlsManager.ConfigurationForAction[i][JOY_STICK];
++        memcpy(ControlsManager.ConfigurationForAction, delJugador, sizeof(delJugador));
++    }
++    for (RwInt32 i = 0; i < NUM_OF_CONTROLLER_ACTIONS; i++)
++        ControlsManager.ConfigurationForAction[i][JOY_STICK] = fabrica[i];
++    for (RwInt32 i = 0; i < JOYBUTTON_SIXTEEN; i++)
++        if (tactil[i])
++            ControlsManager.AffectControllerStateOn_ButtonDown(i + 1, JOY_STICK);
++    memcpy(ControlsManager.ConfigurationForAction, delJugador, sizeof(delJugador));
++}
++#endif
++
+ static RsEventStatus HandlePadButtonDown(RwInt32 *pPadID)
+ {
+     bool UsingDebugPad = false;
+@@ -639,6 +678,14 @@ static RsEventStatus HandlePadButtonDown(RwInt32 *pPadID)
+ 
+     ControlsManager.UpdateJoyButtonState(PadID);
+ 
++#ifdef __ANDROID__
++    if (!FrontEndMenuManager.m_field5c && !UsingDebugPad)
++    {
++        ResaBotonesDeMandos();
++        return rsEVENTPROCESSED;
++    }
++#endif
++
+     for (ButtonNum = 0; ButtonNum < JOYBUTTON_SIXTEEN; ButtonNum++)
+     {
+         JoyButtonPressed = NO_JOYBUTTONS;

@@ -38,11 +38,13 @@ int Partidas();
 // las partes: true si la orden era suya (el resultado de ProcessOneCommand en *r)
 bool CleoAudio(CRunningScript *s, Int32 orden, Int8 *r);
 bool CleoPlus(CRunningScript *s, Int32 orden, Int8 *r);
+bool CleoPlusMas(CRunningScript *s, Int32 orden, Int8 *r);
 
 // cada fotograma (tambien en el menu): el audio sigue a su objeto y se pausa con el juego
 void CleoAudioFotograma();
 // una partida nueva o cargada: fuera los sonidos y los objetos de render de antes
 void CleoAudioReiniciar();
 void CleoPlusReiniciar();
+void CleoPlusMasReiniciar();
 // cada fotograma, al procesar los scripts: para "tecla recien pulsada"
 void CleoPlusFotograma();

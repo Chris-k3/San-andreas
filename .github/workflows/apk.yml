@@ -85,11 +85,11 @@ jobs:
           name: reSA-60fps-arm64
           path: dist/*.apk
 
-      - name: Publicar en la release "ultima"
+      - name: Publicar la release (version numerada: el aviso de actualizaciones de la app la compara)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete ultima --yes --cleanup-tag 2>/dev/null || true
-          gh release create ultima dist/*.apk --target "$GITHUB_SHA" --latest \
+          gh release create "v${VERSION}" dist/*.apk --target "$GITHUB_SHA" --latest \
             --title "reSA 60 fps v${VERSION}" \
             --notes "APK arm64 con los cambios de rendimiento (60 fps por defecto, 67 % de resolucion). Se instala junto al reSA original y usa la misma carpeta reSA. Commit ${GITHUB_SHA::7}."

@@ -18,8 +18,11 @@ final class Textos {
         MODS = 48, MODS_TITULO = 49, MOD_EN_MARCHA = 50, MOD_EN_MARCHA_N = 51, MOD_TERMINADO = 52, MOD_PARADO = 53,
         MOD_PLUGIN = 54, MOD_NO_LEIDO = 55, MOD_SIN_ARRANCAR = 56, MOD_HIJO = 57, MOD_NINGUNO = 58, CERRAR = 59,
         MOD_RESUMEN = 60, MODLOADER = 61, ML_RESUMEN = 62, ML_NINGUNO = 63, ML_REINICIO = 64,
-        INVERTIR_Y = 65, FALTA_ARCHIVO = 66, AJUSTES_CAMARA = 67, SENS_APUNTAR = 68, SENS_VERTICAL = 69,
-        SUAVIZADO = 70, ZONA_MUERTA = 71, CAMARA_POR_DEFECTO = 72, VOLVER = 73;
+        INVERTIR_Y = 65, FALTA_ARCHIVO = 66,
+        ACTUALIZACION = 67, ACTUALIZACION_TEXTO = 68, DESCARGAR = 69, OMITIR_VERSION = 70,
+        OCULTAR_CON_MANDO = 71, HUD_DERECHA = 72,
+        AJUSTES_CAMARA = 73, SENS_APUNTAR = 74, SENS_VERTICAL = 75, SUAVIZADO = 76, ZONA_MUERTA = 77,
+        CAMARA_POR_DEFECTO = 78, VOLVER = 79;
 
     private static final String[][] TEXTOS = {
         { // ingles
@@ -47,6 +50,7 @@ final class Textos {
             "Mods are loaded when the game starts: restart it after adding or removing one",
             "Invert camera (vertical): %s",
             "The game data is missing a file:\n%s\n\nCopy the full GTA San Andreas 1.0 PC folder again.",
+            "Update available", "A new version of reSA is out: %1$s (you have %2$s).", "Download", "Skip this version", "Hide with controller: %s", "HUD →",
             "Camera settings", "Aiming", "Vertical", "Smoothing", "Stick dead zone", "Camera defaults", "< Back"
         },
         { // frances
@@ -75,6 +79,7 @@ final class Textos {
             "Les mods se chargent au lancement du jeu : relancez-le après en avoir ajouté ou retiré un",
             "Inverser la caméra (vertical) : %s",
             "Il manque un fichier dans les données du jeu :\n%s\n\nCopiez à nouveau le dossier complet de GTA San Andreas 1.0 PC.",
+            "Mise à jour disponible", "Une nouvelle version de reSA est sortie : %1$s (vous avez la %2$s).", "Télécharger", "Ignorer cette version", "Masquer avec manette : %s", "HUD →",
             "Réglages caméra", "Visée", "Vertical", "Lissage", "Zone morte stick", "Caméra par défaut", "< Retour"
         },
         { // aleman
@@ -103,6 +108,7 @@ final class Textos {
             "Mods werden beim Spielstart geladen: nach dem Hinzufügen oder Entfernen neu starten",
             "Kamera umkehren (vertikal): %s",
             "In den Spieldaten fehlt eine Datei:\n%s\n\nKopiere den vollständigen Ordner von GTA San Andreas 1.0 (PC) erneut.",
+            "Update verfügbar", "Eine neue Version von reSA ist da: %1$s (du hast %2$s).", "Herunterladen", "Diese Version überspringen", "Mit Controller ausblenden: %s", "HUD →",
             "Kamera-Einstellungen", "Zielen", "Vertikal", "Glättung", "Stick-Totzone", "Kamera-Standard", "< Zurück"
         },
         { // italiano
@@ -131,6 +137,7 @@ final class Textos {
             "I mod si caricano all'avvio del gioco: riavvialo dopo averne aggiunto o tolto uno",
             "Inverti telecamera (verticale): %s",
             "Manca un file nei dati del gioco:\n%s\n\nCopia di nuovo la cartella completa di GTA San Andreas 1.0 per PC.",
+            "Aggiornamento disponibile", "È uscita una nuova versione di reSA: %1$s (hai la %2$s).", "Scarica", "Salta questa versione", "Nascondi col controller: %s", "HUD →",
             "Impostazioni camera", "Mira", "Verticale", "Fluidità", "Zona morta stick", "Camera predefinita", "< Indietro"
         },
         { // espanol
@@ -158,6 +165,7 @@ final class Textos {
             "Los mods se cargan al abrir el juego: reinícialo después de añadir o quitar uno",
             "Invertir cámara (vertical): %s",
             "Falta un archivo en los datos del juego:\n%s\n\nVuelve a copiar la carpeta completa del GTA San Andreas 1.0 de PC.",
+            "Actualización disponible", "Hay una versión nueva de reSA: %1$s (tienes la %2$s).", "Descargar", "Omitir esta versión", "Ocultar con mando: %s", "HUD →",
             "Ajustes de cámara", "Al apuntar", "Vertical", "Suavizado", "Zona muerta stick", "Cámara por defecto", "< Volver"
         },
     };

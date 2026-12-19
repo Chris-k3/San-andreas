@@ -101,6 +101,43 @@ public final class SaActivity extends SDLActivity {
     private static final int PEDIR_CONTROLES = 4701;
     private MandoTactil mando;
 
+    // ---- teclado y raton de verdad (issue #48): MandoTactil esconde los botones mientras se usan ----
+
+    private static void mirarRaton(android.view.MotionEvent ev) {
+        if (ev.isFromSource(android.view.InputDevice.SOURCE_MOUSE)
+                || ev.isFromSource(android.view.InputDevice.SOURCE_MOUSE_RELATIVE)
+                || ev.getToolType(0) == android.view.MotionEvent.TOOL_TYPE_MOUSE)
+            MandoTactil.usaTecladoORaton();
+    }
+
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent ev) {
+        android.view.InputDevice d = ev.getDevice();
+        // los botones de volumen y encendido, y los mandos, tambien son "teclados", pero sin letras
+        if (d != null && !d.isVirtual() && d.getKeyboardType() == android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC)
+            MandoTactil.usaTecladoORaton();
+        return super.dispatchKeyEvent(ev);
+    }
+
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+        mirarRaton(ev);
+        return super.dispatchTouchEvent(ev);
+    }
+
+    @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent ev) {
+        mirarRaton(ev);
+        return super.dispatchGenericMotionEvent(ev);
+    }
+
+    // en juego SDL captura el raton, y sus eventos van directos a la vista del juego
+    @Override protected org.libsdl.app.SDLSurface createSDLSurface(android.content.Context c) {
+        return new org.libsdl.app.SDLSurface(c) {
+            @Override public boolean dispatchCapturedPointerEvent(android.view.MotionEvent ev) {
+                MandoTactil.usaTecladoORaton();
+                return super.dispatchCapturedPointerEvent(ev);
+            }
+        };
+    }
+
     /** El editor de controles: elegir un .zip, PNG o JSON para importar (PersonalizacionControles). */
     void importarControles() {
         Intent pedir = new Intent(Intent.ACTION_OPEN_DOCUMENT);

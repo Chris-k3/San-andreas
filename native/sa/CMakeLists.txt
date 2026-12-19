@@ -99,10 +99,15 @@ else()
 endif()
 set(GTASA_PORT_VULKAN "off" CACHE STRING "" FORCE)
 set(GTASA_PORT_MOVIES "null" CACHE STRING "" FORCE)
+# los videos de inicio (Logo.mpg, GTAtitles.mpg) con pl_mpeg, sin FFmpeg
+set(GTASA_PORT_MOVIE_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/android/videos.cpp)
 set(GTASA_PORT_USERTRACKS "null" CACHE STRING "" FORCE)
 # FindPkgConfig propio (cmake/): que pkg_check_modules no anule las dependencias ya resueltas arriba
 list(PREPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 add_subdirectory(${SA_MODERN}/port/linux sa EXCLUDE_FROM_ALL)
+
+set_property(SOURCE ${GTASA_PORT_MOVIE_SOURCE} DIRECTORY ${SA_MODERN}/port/linux APPEND PROPERTY INCLUDE_DIRECTORIES
+             ${SA_MODERN}/port/linux)
 
 # Pegamento de Android: SDL_main llama a la main() del port (compilada como gtasa_main), y las cabeceras que Bionic no
 # tiene en la API 26 (execinfo.h) van delante de las del sistema
@@ -113,12 +118,16 @@ set_property(SOURCE ${SA_MODERN}/port/linux/platform/osw_linux.cpp DIRECTORY ${S
 target_sources(gta_sa PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/android/sdl_main.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/android/mando_tactil.cpp ${CMAKE_CURRENT_SOURCE_DIR}/android/estado_juego.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/android/cleo.cpp ${CMAKE_CURRENT_SOURCE_DIR}/android/cleo_audio.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/android/cleo_plus.cpp ${CMAKE_CURRENT_SOURCE_DIR}/android/modloader.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/android/cleo_plus.cpp ${CMAKE_CURRENT_SOURCE_DIR}/android/cleo_plus_mas.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/android/modloader.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/android/modloader_fusion.cpp ${CMAKE_CURRENT_SOURCE_DIR}/android/graficos.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/android/graficos_gl.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/android/rendimiento.cpp)
 # el estado del juego para el mando tactil se lee con las cabeceras del juego
 set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/android/estado_juego.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/android/cleo.cpp ${CMAKE_CURRENT_SOURCE_DIR}/android/cleo_audio.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/android/cleo_plus.cpp TARGET_DIRECTORY gta_sa PROPERTIES INCLUDE_DIRECTORIES
+  ${CMAKE_CURRENT_SOURCE_DIR}/android/cleo_plus.cpp ${CMAKE_CURRENT_SOURCE_DIR}/android/cleo_plus_mas.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/android/graficos.cpp TARGET_DIRECTORY gta_sa PROPERTIES INCLUDE_DIRECTORIES
                             ${SA_MODERN}/src/Game)
 
 # El ejecutable gta_sa como libmain.so: SDLActivity la carga y llama a SDL_main (la main() del juego con SDL_main.h)

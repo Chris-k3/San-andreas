@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "map",
+  "reference_height": 540,
+  "label": "Mapa",
+  "controls": [
+    {
+      "action": "back",
+      "anchor": "left",
+      "x": 50,
+      "y": 110,
+      "size": 58,
+      "hit": 66,
+      "widget": "button"
+    },
+    {
+      "action": "map_zoom_in",
+      "anchor": "right",
+      "x": 50,
+      "y": 170,
+      "size": 58,
+      "hit": 66,
+      "widget": "button"
+    },
+    {
+      "action": "map_zoom_out",
+      "anchor": "right",
+      "x": 50,
+      "y": 245,
+      "size": 58,
+      "hit": 66,
+      "widget": "button"
+    },
+    {
+      "action": "map_marker",
+      "anchor": "right",
+      "x": 50,
+      "y": 350,
+      "size": 64,
+      "hit": 72,
+      "widget": "button"
+    }
+  ]
+}

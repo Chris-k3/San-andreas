@@ -7,6 +7,7 @@
 #include <jni.h>
 
 #include <atomic>
+#include <mutex>
 
 extern "C" int resa_contexto_juego();
 
@@ -22,6 +23,51 @@ extern "C" void resa_camara_tomar(int* dx, int* dy)
 {
     *dx = camaraX.exchange(0);
     *dy = camaraY.exchange(0);
+}
+
+// los gestos del mapa de la pausa desde que el juego los leyo (estado_juego.cpp, ResaMapaTactil), en fracciones de la
+// pantalla: 1 si se movio o se amplio, 2 si se toco
+namespace {
+std::mutex mapaCerrojo;
+int mapaHecho = 0;
+float mapaDX = 0, mapaDY = 0, mapaZoom = 1, mapaCX = 0, mapaCY = 0, mapaToqueX = 0, mapaToqueY = 0;
+}
+
+extern "C" int resa_mapa_tomar(float* dx, float* dy, float* zoom, float* cx, float* cy, float* toqueX, float* toqueY)
+{
+    std::lock_guard<std::mutex> cierre(mapaCerrojo);
+    int hecho = mapaHecho;
+    *dx = mapaDX;
+    *dy = mapaDY;
+    *zoom = mapaZoom;
+    *cx = mapaCX;
+    *cy = mapaCY;
+    *toqueX = mapaToqueX;
+    *toqueY = mapaToqueY;
+    mapaHecho = 0;
+    mapaDX = mapaDY = 0;
+    mapaZoom = 1;
+    return hecho;
+}
+
+extern "C" JNIEXPORT void JNICALL Java_org_resa_evolved_MandoTactil_nativeMapa(JNIEnv*, jclass, jfloat dx, jfloat dy,
+                                                                              jfloat zoom, jfloat cx, jfloat cy)
+{
+    std::lock_guard<std::mutex> cierre(mapaCerrojo);
+    mapaDX += dx;
+    mapaDY += dy;
+    mapaZoom *= zoom;
+    mapaCX = cx;
+    mapaCY = cy;
+    mapaHecho |= 1;
+}
+
+extern "C" JNIEXPORT void JNICALL Java_org_resa_evolved_MandoTactil_nativeMapaToque(JNIEnv*, jclass, jfloat x, jfloat y)
+{
+    std::lock_guard<std::mutex> cierre(mapaCerrojo);
+    mapaToqueX = x;
+    mapaToqueY = y;
+    mapaHecho |= 2;
 }
 
 // estado_juego.cpp (cada fotograma): camara como raton (giro 1:1, apuntado libre) o como stick derecho (fijar objetivo)
@@ -115,4 +161,23 @@ extern "C" JNIEXPORT void JNICALL Java_org_resa_evolved_MandoTactil_nativeTecla(
 extern "C" JNIEXPORT jfloat JNICALL Java_org_resa_evolved_MandoTactil_nativeFps(JNIEnv*, jclass)
 {
     return resa_fps();
+}
+
+extern "C" unsigned int resa_pad_fisico_ultimo();
+
+// ms desde lo ultimo que hizo un mando fisico (MandoTactil.java esconde los botones mientras se juega con el); -1 si nunca
+extern "C" JNIEXPORT jint JNICALL Java_org_resa_evolved_MandoTactil_nativePadHace(JNIEnv*, jclass)
+{
+    unsigned int ultimo = resa_pad_fisico_ultimo();
+    if (!mando || ultimo == 0)
+        return -1;
+    return (jint)(SDL_GetTicks() - ultimo);
+}
+
+extern "C" void resa_hud_derecha(float f);
+
+// el bloque del HUD de arriba a la derecha hacia el borde (hud.cpp), 0..1
+extern "C" JNIEXPORT void JNICALL Java_org_resa_evolved_MandoTactil_nativeHud(JNIEnv*, jclass, jfloat derecha)
+{
+    resa_hud_derecha(derecha);
 }

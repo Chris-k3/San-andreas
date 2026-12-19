@@ -34,9 +34,11 @@ public final class InicioActivity extends Activity {
                 startActivity(new Intent(this, SaActivity.class));
                 finish();
             };
+            // antes de jugar, si hay version nueva en GitHub, avisar
+            Runnable comprobar = () -> Actualizaciones.comprobar(this, jugar);
             // la ultima partida acabo mal: ofrecer el informe antes de jugar
-            if (InformeFallos.huboFallo()) InformeFallos.ofrecer(this, jugar);
-            else jugar.run();
+            if (InformeFallos.huboFallo(this)) InformeFallos.ofrecer(this, comprobar);
+            else comprobar.run();
         } else if (!pedido) {
             pedido = true;
             pedirAcceso();
