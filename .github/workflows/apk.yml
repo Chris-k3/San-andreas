@@ -85,7 +85,8 @@ jobs:
           name: reSA-60fps-arm64
           path: dist/*.apk
 
-      - name: Publicar la release (version numerada: el aviso de actualizaciones de la app la compara)
+      # la version numerada en la etiqueta: el aviso de actualizaciones de la app la compara
+      - name: Publicar la release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
