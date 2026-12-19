@@ -1,9 +1,8 @@
 {
-  "version": 2,
+  "version": 1,
   "id": "combat",
   "reference_height": 540,
   "label": "Combate",
-  "note": "Estilo Free Fire: disparo grande a la derecha y otro arriba a la izquierda; arrastrar desde el disparo o la mira mueve la camara.",
   "controls": [
     {
       "action": "pause",
@@ -15,6 +14,160 @@
       "widget": "button"
     },
     {
+      "action": "move_stick",
+      "anchor": "left",
+      "x": 115,
+      "y": 419,
+      "size": 102,
+      "hit": 116,
+      "widget": "stick"
+    },
+    {
+      "action": "melee",
+      "anchor": "right",
+      "x": 70,
+      "y": 466,
+      "size": 58,
+      "hit": 66,
+      "widget": "button",
+      "capability": "melee_weapon"
+    },
+    {
+      "action": "throw",
+      "anchor": "right",
+      "x": 70,
+      "y": 466,
+      "size": 58,
+      "hit": 66,
+      "widget": "button",
+      "capability": "throwable"
+    },
+    {
+      "action": "photo",
+      "anchor": "right",
+      "x": 70,
+      "y": 466,
+      "size": 58,
+      "hit": 66,
+      "widget": "button",
+      "capability": "camera_tool"
+    },
+    {
+      "action": "fire",
+      "anchor": "right",
+      "x": 70,
+      "y": 466,
+      "size": 58,
+      "hit": 66,
+      "widget": "button",
+      "capability": "ranged"
+    },
+    {
+      "action": "aim",
+      "anchor": "right",
+      "x": 147,
+      "y": 466,
+      "size": 58,
+      "hit": 66,
+      "widget": "button"
+    },
+    {
+      "action": "jump",
+      "anchor": "right",
+      "x": 224,
+      "y": 466,
+      "size": 58,
+      "hit": 66,
+      "widget": "button"
+    },
+    {
+      "action": "sprint",
+      "anchor": "right",
+      "x": 70,
+      "y": 389,
+      "size": 58,
+      "hit": 66,
+      "widget": "button"
+    },
+    {
+      "action": "weapon_next",
+      "anchor": "right",
+      "x": 147,
+      "y": 389,
+      "size": 58,
+      "hit": 66,
+      "widget": "button"
+    },
+    {
+      "action": "crouch",
+      "anchor": "right",
+      "x": 224,
+      "y": 389,
+      "size": 58,
+      "hit": 66,
+      "widget": "button"
+    },
+    {
+      "action": "enter_vehicle",
+      "anchor": "right",
+      "x": 70,
+      "y": 312,
+      "size": 58,
+      "hit": 66,
+      "widget": "button",
+      "capability": "near_vehicle"
+    },
+    {
+      "action": "weapon_previous",
+      "anchor": "right",
+      "x": 147,
+      "y": 312,
+      "size": 58,
+      "hit": 66,
+      "widget": "button",
+      "capability": "switch_back"
+    },
+    {
+      "action": "reload",
+      "anchor": "right",
+      "x": 224,
+      "y": 312,
+      "size": 58,
+      "hit": 66,
+      "widget": "button",
+      "capability": "reloadable"
+    },
+    {
+      "action": "target_next",
+      "anchor": "right",
+      "x": 70,
+      "y": 235,
+      "size": 58,
+      "hit": 66,
+      "widget": "button",
+      "capability": "lock_on"
+    },
+    {
+      "action": "target_previous",
+      "anchor": "right",
+      "x": 147,
+      "y": 235,
+      "size": 58,
+      "hit": 66,
+      "widget": "button",
+      "capability": "lock_on"
+    },
+    {
+      "action": "attack_alt",
+      "anchor": "right",
+      "x": 224,
+      "y": 235,
+      "size": 58,
+      "hit": 66,
+      "widget": "button",
+      "capability": "alternate"
+    },
+    {
       "action": "camera",
       "anchor": "right",
       "x": 126,
@@ -24,202 +177,15 @@
       "widget": "button"
     },
     {
-      "action": "move_stick",
-      "anchor": "left",
-      "x": 140,
-      "y": 390,
-      "size": 112,
-      "hit": 132,
-      "widget": "stick"
-    },
-    {
-      "action": "melee",
-      "anchor": "left",
-      "x": 110,
-      "y": 215,
-      "size": 66,
-      "hit": 76,
-      "widget": "button",
-      "capability": "melee_weapon",
-      "key": "melee_izquierda"
-    },
-    {
-      "action": "throw",
-      "anchor": "left",
-      "x": 110,
-      "y": 215,
-      "size": 66,
-      "hit": 76,
-      "widget": "button",
-      "capability": "throwable",
-      "key": "throw_izquierda"
-    },
-    {
-      "action": "photo",
-      "anchor": "left",
-      "x": 110,
-      "y": 215,
-      "size": 66,
-      "hit": 76,
-      "widget": "button",
-      "capability": "camera_tool",
-      "key": "photo_izquierda"
-    },
-    {
-      "action": "fire",
-      "anchor": "left",
-      "x": 110,
-      "y": 215,
-      "size": 66,
-      "hit": 76,
-      "widget": "button",
-      "capability": "ranged",
-      "key": "fire_izquierda"
-    },
-    {
-      "action": "sprint",
-      "anchor": "left",
-      "x": 265,
-      "y": 470,
-      "size": 52,
-      "hit": 60,
-      "widget": "button"
-    },
-    {
-      "action": "melee",
+      "action": "camera_stick",
       "anchor": "right",
-      "x": 185,
-      "y": 340,
-      "size": 92,
-      "hit": 104,
-      "widget": "button",
-      "capability": "melee_weapon"
-    },
-    {
-      "action": "throw",
-      "anchor": "right",
-      "x": 185,
-      "y": 340,
-      "size": 92,
-      "hit": 104,
-      "widget": "button",
-      "capability": "throwable"
-    },
-    {
-      "action": "photo",
-      "anchor": "right",
-      "x": 185,
-      "y": 340,
-      "size": 92,
-      "hit": 104,
-      "widget": "button",
-      "capability": "camera_tool"
-    },
-    {
-      "action": "fire",
-      "anchor": "right",
-      "x": 185,
-      "y": 340,
-      "size": 92,
-      "hit": 104,
-      "widget": "button",
-      "capability": "ranged"
-    },
-    {
-      "action": "aim",
-      "anchor": "right",
-      "x": 80,
-      "y": 245,
-      "size": 62,
-      "hit": 70,
-      "widget": "button"
-    },
-    {
-      "action": "jump",
-      "anchor": "right",
-      "x": 72,
-      "y": 420,
-      "size": 62,
-      "hit": 70,
-      "widget": "button"
-    },
-    {
-      "action": "crouch",
-      "anchor": "right",
-      "x": 175,
-      "y": 470,
-      "size": 54,
-      "hit": 62,
-      "widget": "button"
-    },
-    {
-      "action": "reload",
-      "anchor": "right",
-      "x": 300,
+      "x": 360,
       "y": 300,
-      "size": 52,
-      "hit": 60,
-      "widget": "button",
-      "capability": "reloadable"
-    },
-    {
-      "action": "attack_alt",
-      "anchor": "right",
-      "x": 300,
-      "y": 390,
-      "size": 48,
-      "hit": 56,
-      "widget": "button",
-      "capability": "alternate"
-    },
-    {
-      "action": "weapon_next",
-      "anchor": "right",
-      "x": 290,
-      "y": 482,
-      "size": 50,
-      "hit": 58,
-      "widget": "button"
-    },
-    {
-      "action": "weapon_previous",
-      "anchor": "right",
-      "x": 375,
-      "y": 482,
-      "size": 46,
-      "hit": 54,
-      "widget": "button",
-      "capability": "switch_back"
-    },
-    {
-      "action": "enter_vehicle",
-      "anchor": "right",
-      "x": 80,
-      "y": 160,
-      "size": 54,
-      "hit": 62,
-      "widget": "button",
-      "capability": "near_vehicle"
-    },
-    {
-      "action": "target_next",
-      "anchor": "right",
-      "x": 185,
-      "y": 220,
-      "size": 46,
-      "hit": 54,
-      "widget": "button",
-      "capability": "lock_on"
-    },
-    {
-      "action": "target_previous",
-      "anchor": "right",
-      "x": 265,
-      "y": 220,
-      "size": 46,
-      "hit": 54,
-      "widget": "button",
-      "capability": "lock_on"
+      "size": 58,
+      "hit": 66,
+      "widget": "camera",
+      "width": 136,
+      "height": 236
     }
   ]
 }

@@ -86,7 +86,7 @@ final class MandoTactil extends View {
     private static final int EJE_LX = 0, EJE_LY = 1, EJE_RX = 2, EJE_RY = 3, GATILLO_L = 4, GATILLO_R = 5;
     // acciones que son un gatillo (L2, R2) o empujan el stick izquierdo, no un boton
     private static final int SIN_BOTON = -1, ES_L2 = -2, ES_R2 = -3, STICK_ADELANTE = -4, STICK_ATRAS = -5,
-        TECLA_ESC = -6, AMBOS_GATILLOS = -7, STICK_IZQUIERDA = -8, STICK_DERECHA = -9;
+        TECLA_ESC = -6;
     // los gatillos en la mascara de un boton extra
     private static final int BIT_L2 = 1 << 20, BIT_R2 = 1 << 21;
 
@@ -115,13 +115,6 @@ final class MandoTactil extends View {
             case "weapon_next": case "target_next": return ES_R2;
             case "lean_forward": case "stoppie": case "hydraulics_up": return STICK_ADELANTE;
             case "lean_back": case "wheelie": case "hydraulics_down": return STICK_ATRAS;
-            // en un vehiculo, L2 y R2 miran a los lados y los dos a la vez atras (VEHICLE_LOOKLEFT/RIGHT, PC)
-            case "look_left": return ES_L2;
-            case "look_right": return ES_R2;
-            case "look_back": return AMBOS_GATILLOS;
-            // las flechas del volante (car_buttons): el stick izquierdo a un lado
-            case "steer_left": return STICK_IZQUIERDA;
-            case "steer_right": return STICK_DERECHA;
             default: return SIN_BOTON;
         }
     }
@@ -134,7 +127,7 @@ final class MandoTactil extends View {
             case "combat":
                 return conjunto("near_vehicle", claseArma == CLASE_CUERPO_A_CUERPO ? "melee_weapon"
                     : claseArma == CLASE_LANZAR ? "throwable" : claseArma == CLASE_CAMARA ? "camera_tool" : "ranged");
-            case "car": case "car_buttons": case "motorcycle": return conjunto("radio");
+            case "car": case "motorcycle": return conjunto("radio");
             case "cutscenes": return conjunto("skippable");
             default: return conjunto();
         }
@@ -162,9 +155,6 @@ final class MandoTactil extends View {
 
     private static final class Control {
         String accion;
-        // donde se guarda su ajuste del editor: "<disposicion>.<key o accion>" ("@2" en las disposiciones version 2, para
-        // que los ajustes de la disposicion vieja no muevan la nueva); key permite dos controles con la misma accion
-        String clave;
         int tipo, boton;
         boolean derecha, soltar;  // soltar: actua al levantar el dedo (behavior "release")
         float x, y, tam, anchoHit, altoHit;
@@ -219,8 +209,6 @@ final class MandoTactil extends View {
     // suavizado (0 nada, 0.8 mucho) y la zona muerta del stick de movimiento
     private float sensApuntar, sensVertical, suavizado, zonaMuerta;
     private boolean paginaCamara;
-    // el volante del coche: joystick (car) o flechas (car_buttons); el elegido en el editor se aplica al salir de el
-    private boolean volanteFlechas, volanteFlechasActivo;
     private float suaveX, suaveY;
     private boolean vibrar;
     // la camara libre: un dedo en la mitad derecha fuera de los botones
@@ -275,7 +263,6 @@ final class MandoTactil extends View {
         sensVertical = ajustes.getFloat("sens_vertical", 1f);
         suavizado = ajustes.getFloat("suavizado", 0f);
         zonaMuerta = ajustes.getFloat("zona_muerta", ZONA_MUERTA);
-        volanteFlechas = volanteFlechasActivo = ajustes.getBoolean("volante_flechas", false);
         vibrar = ajustes.getBoolean("vibrar", true);
         mostrarFps = ajustes.getBoolean("fps", false);
         camaraTactil = ajustes.getBoolean("camara_tactil", true);
@@ -365,7 +352,6 @@ final class MandoTactil extends View {
             if (accion == null) continue;
             Control c = new Control();
             c.accion = accion.getString("id");
-            c.clave = (doc.optInt("version", 1) >= 2 ? nombre + "@2" : nombre) + "." + e.optString("key", c.accion);
             switch (e.getString("widget")) {
                 case "stick": c.tipo = STICK; break;
                 case "dynamic_stick": c.tipo = STICK_DINAMICO; break;
@@ -401,7 +387,7 @@ final class MandoTactil extends View {
     }
 
     private void leerAjuste(String nombre, Control c) {
-        String valor = ajustes.getString(c.clave, null);
+        String valor = ajustes.getString(nombre + "." + c.accion, null);
         if (valor == null) return;
         String[] p = valor.split(",");
         try {
@@ -424,8 +410,7 @@ final class MandoTactil extends View {
         if (disposicion != null && cache.containsKey(disposicion)) {
             String nombre = base(disposicion);
             for (Control c : cache.get(disposicion)) {
-                String clave = c.clave;
-                if (clave == null) continue;  // los botones extra se guardan aparte
+                String clave = nombre + "." + c.accion;
                 if (c.ajusteX == 0 && c.ajusteY == 0 && c.ajusteEscala == 1) e.remove(clave);
                 else e.putString(clave, String.format(Locale.ROOT, "%.1f,%.1f,%.3f", c.ajusteX, c.ajusteY, c.ajusteEscala));
             }
@@ -768,7 +753,6 @@ final class MandoTactil extends View {
 
     private void salirEditor() {
         paginaCamara = false;
-        volanteFlechasActivo = volanteFlechas;
         editando = false;
         eligiendo = false;
         elegido = null;
@@ -1006,8 +990,6 @@ final class MandoTactil extends View {
             } catch (UnsatisfiedLinkError e) { /* libmain.so aun no */ }
             String nombre = contexto > 0 && contexto < DISPOSICIONES.length ? DISPOSICIONES[contexto] : null;
             // con arma, la disposicion depende de su clase (el boton de ataque)
-            // el coche con flechas en lugar de joystick, si se eligio (cambia al salir del editor)
-            if ("car".equals(nombre) && volanteFlechasActivo) nombre = "car_buttons";
             cambiar("combat".equals(nombre) ? nombre + "#" + clase : nombre);
         }
         Arrays.fill(ejes, 0);
@@ -1052,9 +1034,6 @@ final class MandoTactil extends View {
                     case ES_R2: ejes[GATILLO_R] = 1; break;
                     case STICK_ADELANTE: ejes[EJE_LY] = -1; break;
                     case STICK_ATRAS: ejes[EJE_LY] = 1; break;
-                    case AMBOS_GATILLOS: ejes[GATILLO_L] = 1; ejes[GATILLO_R] = 1; break;
-                    case STICK_IZQUIERDA: ejes[EJE_LX] = -1; break;
-                    case STICK_DERECHA: ejes[EJE_LX] = 1; break;
                     default: botones |= 1 << c.boton;
                 }
             }
@@ -1430,13 +1409,6 @@ final class MandoTactil extends View {
         } else if (elegido == null) {
             filas = 2;
             botones.add(new Pildora(Textos.t(Textos.AJUSTES_CAMARA), true, () -> paginaCamara = true));
-            botones.add(new Pildora(Textos.t(volanteFlechas ? Textos.VOLANTE_FLECHAS : Textos.VOLANTE_STICK), volanteFlechas,
-                () -> {
-                    volanteFlechas = !volanteFlechas;
-                    ajustes.edit().putBoolean("volante_flechas", volanteFlechas).apply();
-                    aviso = Textos.t(Textos.AL_SALIR);
-                    avisoHasta = System.currentTimeMillis() + 3000;
-                }));
             botones.add(new Pildora(Textos.t(Textos.VIBRACION) + ": " + Textos.t(vibrar ? Textos.SI : Textos.NO),
                 vibrar, () -> vibrar = !vibrar));
             botones.add(new Pildora(Textos.t(Textos.FPS) + ": " + Textos.t(mostrarFps ? Textos.SI : Textos.NO),
