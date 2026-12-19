@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "id": "boat",
+  "reference_height": 540,
+  "note": "Distribucion del GTA SA de movil (TouchDefaultPhoneWidescreen.cfg), para 20:9. Generado por tools/generar_disposicion_movil.py",
+  "controls": [
+    {
+      "action": "pause",
+      "anchor": "right",
+      "x": 61,
+      "y": 56,
+      "size": 46,
+      "hit": 46,
+      "widget": "button"
+    },
+    {
+      "action": "camera",
+      "anchor": "right",
+      "x": 50.6,
+      "y": 172.4,
+      "size": 54.2,
+      "hit": 54.2,
+      "widget": "button"
+    },
+    {
+      "action": "steering_wheel",
+      "anchor": "left",
+      "x": 243.8,
+      "y": 407.4,
+      "size": 120,
+      "hit": 150,
+      "widget": "stick"
+    },
+    {
+      "action": "boat_throttle",
+      "anchor": "right",
+      "x": 71.2,
+      "y": 458.0,
+      "size": 92.4,
+      "hit": 92.4,
+      "widget": "button"
+    },
+    {
+      "action": "brake",
+      "anchor": "right",
+      "x": 185.6,
+      "y": 459.2,
+      "size": 92.4,
+      "hit": 92.4,
+      "widget": "button"
+    },
+    {
+      "action": "driveby",
+      "anchor": "right",
+      "x": 161.2,
+      "y": 373.7,
+      "size": 76.5,
+      "hit": 76.5,
+      "widget": "button",
+      "capability": "passenger_action"
+    },
+    {
+      "action": "exit_vehicle",
+      "anchor": "right",
+      "x": 61.9,
+      "y": 296.5,
+      "size": 76.5,
+      "hit": 76.5,
+      "widget": "button"
+    },
+    {
+      "action": "look_back",
+      "anchor": "right",
+      "x": 161.2,
+      "y": 295.3,
+      "size": 76.5,
+      "hit": 76.5,
+      "widget": "button"
+    },
+    {
+      "action": "action",
+      "anchor": "left",
+      "x": 58.1,
+      "y": 204.9,
+      "size": 76.5,
+      "hit": 76.5,
+      "widget": "button",
+      "capability": "activity"
+    }
+  ]
+}

@@ -123,6 +123,7 @@ def main():
         # El mando tactil: las disposiciones, los temas y los iconos de 256 de assets/controls
         controles = ROOT / 'assets/controls'
         for ruta in sorted([controles / 'controls_manifest.json', *(controles / 'layouts').glob('*.json'),
+                            *(controles / 'layouts_movil').glob('*.json'),
                             *(controles / 'themes').glob('*.json'), *(controles / 'png/256').glob('*.png')]):
             ba.append_blob(z, 'assets/controls/' + ruta.relative_to(controles).as_posix(), ruta.read_bytes(),
                            zipfile.ZIP_STORED if ruta.suffix == '.png' else zipfile.ZIP_DEFLATED)

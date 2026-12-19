@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "id": "cutscenes",
+  "reference_height": 540,
+  "note": "Distribucion del GTA SA de movil (TouchDefaultPhoneWidescreen.cfg), para 20:9. Generado por tools/generar_disposicion_movil.py",
+  "controls": [
+    {
+      "action": "skip_cutscene",
+      "anchor": "right",
+      "x": 54.4,
+      "y": 41.0,
+      "size": 76.5,
+      "hit": 76.5,
+      "widget": "button",
+      "capability": "skippable"
+    }
+  ]
+}

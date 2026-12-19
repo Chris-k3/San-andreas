@@ -1,0 +1,153 @@
+{
+  "version": 1,
+  "id": "on_foot",
+  "reference_height": 540,
+  "note": "Distribucion del GTA SA de movil (TouchDefaultPhoneWidescreen.cfg), para 20:9. Generado por tools/generar_disposicion_movil.py",
+  "controls": [
+    {
+      "action": "pause",
+      "anchor": "right",
+      "x": 61,
+      "y": 56,
+      "size": 46,
+      "hit": 46,
+      "widget": "button"
+    },
+    {
+      "action": "camera",
+      "anchor": "right",
+      "x": 126,
+      "y": 56,
+      "size": 46,
+      "hit": 46,
+      "widget": "button"
+    },
+    {
+      "action": "move_stick",
+      "anchor": "left",
+      "x": 168.8,
+      "y": 407.4,
+      "size": 120,
+      "hit": 150,
+      "widget": "dynamic_stick",
+      "double_tap": "crouch"
+    },
+    {
+      "action": "map",
+      "anchor": "left",
+      "x": 58,
+      "y": 205,
+      "size": 58,
+      "hit": 58,
+      "widget": "button"
+    },
+    {
+      "action": "sprint",
+      "anchor": "right",
+      "x": 69.4,
+      "y": 459.2,
+      "size": 92.4,
+      "hit": 92.4,
+      "widget": "button",
+      "double_tap": "jump"
+    },
+    {
+      "action": "melee",
+      "anchor": "right",
+      "x": 61.9,
+      "y": 373.7,
+      "size": 76.5,
+      "hit": 76.5,
+      "widget": "button"
+    },
+    {
+      "action": "weapon_next",
+      "anchor": "right",
+      "x": 161.2,
+      "y": 296.5,
+      "size": 76.5,
+      "hit": 76.5,
+      "widget": "button"
+    },
+    {
+      "action": "enter_vehicle",
+      "anchor": "right",
+      "x": 61.9,
+      "y": 296.5,
+      "size": 76.5,
+      "hit": 76.5,
+      "widget": "button",
+      "capability": "near_vehicle"
+    },
+    {
+      "action": "interact",
+      "anchor": "right",
+      "x": 63.8,
+      "y": 219.4,
+      "size": 76.5,
+      "hit": 76.5,
+      "widget": "button",
+      "capability": "interaction"
+    },
+    {
+      "action": "positive_response",
+      "anchor": "right",
+      "x": 468.8,
+      "y": 511.1,
+      "size": 54.2,
+      "hit": 54.2,
+      "widget": "button",
+      "capability": "dialogue"
+    },
+    {
+      "action": "negative_response",
+      "anchor": "left",
+      "x": 450.0,
+      "y": 511.1,
+      "size": 54.2,
+      "hit": 54.2,
+      "widget": "button",
+      "capability": "dialogue"
+    },
+    {
+      "action": "recruit",
+      "anchor": "right",
+      "x": 170,
+      "y": 140,
+      "size": 50,
+      "hit": 50,
+      "widget": "button",
+      "capability": "team"
+    },
+    {
+      "action": "follow",
+      "anchor": "right",
+      "x": 240,
+      "y": 140,
+      "size": 50,
+      "hit": 50,
+      "widget": "button",
+      "capability": "team"
+    },
+    {
+      "action": "stay",
+      "anchor": "right",
+      "x": 310,
+      "y": 140,
+      "size": 50,
+      "hit": 50,
+      "widget": "button",
+      "capability": "team"
+    },
+    {
+      "action": "dismiss",
+      "anchor": "right",
+      "x": 380,
+      "y": 140,
+      "size": 50,
+      "hit": 50,
+      "widget": "button",
+      "capability": "team"
+    }
+  ]
+}

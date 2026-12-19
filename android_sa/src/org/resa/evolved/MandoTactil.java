@@ -190,6 +190,12 @@ final class MandoTactil extends View {
 
     private static final class Control {
         String accion;
+        // donde se guarda su ajuste del editor: "<disposicion>.<key o accion>", con "movil:" delante en la distribucion
+        // del movil (cada distribucion guarda los suyos); key permite dos controles con la misma accion
+        String clave;
+        // el doble toque (distribucion del movil): correr dos veces seguidas salta, el stick dos veces se agacha
+        int dobleBoton = SIN_BOTON;
+        long ultimoToque, dobleHasta;
         int tipo, boton;
         boolean derecha, soltar;  // soltar: actua al levantar el dedo (behavior "release")
         float x, y, tam, anchoHit, altoHit;
@@ -244,6 +250,8 @@ final class MandoTactil extends View {
     // suavizado (0 nada, 0.8 mucho) y la zona muerta del stick de movimiento
     private float sensApuntar, sensVertical, suavizado, zonaMuerta;
     private boolean paginaCamara;
+    // la distribucion de los botones del GTA SA de movil (layouts_movil/) en lugar de la de reSA
+    private boolean distribucionMovil;
     private float suaveX, suaveY;
     private boolean vibrar;
     // la camara libre: un dedo en la mitad derecha fuera de los botones
@@ -310,6 +318,7 @@ final class MandoTactil extends View {
         sensVertical = ajustes.getFloat("sens_vertical", 1f);
         suavizado = ajustes.getFloat("suavizado", 0f);
         zonaMuerta = ajustes.getFloat("zona_muerta", ZONA_MUERTA);
+        distribucionMovil = ajustes.getBoolean("distribucion_movil", false);
         vibrar = ajustes.getBoolean("vibrar", true);
         mostrarFps = ajustes.getBoolean("fps", false);
         camaraTactil = ajustes.getBoolean("camara_tactil", true);
@@ -390,7 +399,15 @@ final class MandoTactil extends View {
         lista = new ArrayList<>();
         String nombre = base(clave);
         int clase = clave.length() > nombre.length() ? Integer.parseInt(clave.substring(nombre.length() + 1)) : 0;
-        JSONObject doc = json("controls/layouts/" + nombre + ".json");
+        // la distribucion del GTA SA de movil (layouts_movil/, sacada de TouchDefaultPhoneWidescreen.cfg); las
+        // disposiciones que no tiene usan la normal
+        JSONObject doc = null;
+        boolean deMovil = false;
+        if (distribucionMovil) {
+            try { doc = json("controls/layouts_movil/" + nombre + ".json"); deMovil = true; }
+            catch (Exception e) { /* no hay version movil de esta disposicion */ }
+        }
+        if (doc == null) doc = json("controls/layouts/" + nombre + ".json");
         Set<String> visibles = capacidades(nombre, clase);
         JSONArray entradas = doc.getJSONArray("controls");
         for (int i = 0; i < entradas.length(); i++) {
@@ -401,6 +418,9 @@ final class MandoTactil extends View {
             if (accion == null) continue;
             Control c = new Control();
             c.accion = accion.getString("id");
+            c.clave = (deMovil ? "movil:" : "") + nombre + "." + e.optString("key", c.accion);
+            String doble = e.optString("double_tap", "");
+            if (!doble.isEmpty()) c.dobleBoton = boton(doble);
             switch (e.getString("widget")) {
                 case "stick": c.tipo = STICK; break;
                 case "dynamic_stick": c.tipo = STICK_DINAMICO; break;
@@ -438,7 +458,7 @@ final class MandoTactil extends View {
     }
 
     private void leerAjuste(String nombre, Control c) {
-        String valor = ajustes.getString(nombre + "." + c.accion, null);
+        String valor = ajustes.getString(c.clave, null);
         if (valor == null) return;
         String[] p = valor.split(",");
         try {
@@ -461,7 +481,8 @@ final class MandoTactil extends View {
         if (disposicion != null && cache.containsKey(disposicion)) {
             String nombre = base(disposicion);
             for (Control c : cache.get(disposicion)) {
-                String clave = nombre + "." + c.accion;
+                String clave = c.clave;
+                if (clave == null) continue;
                 if (c.ajusteX == 0 && c.ajusteY == 0 && c.ajusteEscala == 1) e.remove(clave);
                 else e.putString(clave, String.format(Locale.ROOT, "%.1f,%.1f,%.3f", c.ajusteX, c.ajusteY, c.ajusteEscala));
             }
@@ -789,6 +810,7 @@ final class MandoTactil extends View {
             c.origenY = c.tipo == STICK_DINAMICO ? y : c.cy;
             c.dedoX = x;
             c.dedoY = y;
+            dobleToque(c);
             if (c.tipo == CAMARA) { punteroCamara = id; camaraX = x; camaraY = y; }
             if (c.tipo == BOTON) {
                 long ahora = System.currentTimeMillis();
@@ -814,6 +836,7 @@ final class MandoTactil extends View {
             stick.puntero = id;
             stick.origenX = stick.dedoX = x;
             stick.origenY = stick.dedoY = y;
+            dobleToque(stick);
             return true;
         }
         // la mitad derecha libre: camara
@@ -825,6 +848,20 @@ final class MandoTactil extends View {
         }
         return false;
     }
+
+    /** Dos toques seguidos en un control con double_tap: su segunda accion, un momento (como en el GTA de movil). */
+    private void dobleToque(Control c) {
+        if (c.dobleBoton < 0) return;
+        long ahora = System.currentTimeMillis();
+        if (ahora - c.ultimoToque < DOBLE_TOQUE_MS) {
+            c.dobleHasta = ahora + 150;
+            c.ultimoToque = 0;
+        } else {
+            c.ultimoToque = ahora;
+        }
+    }
+
+    private static final long DOBLE_TOQUE_MS = 300;
 
     private void mover(int id, float x, float y) {
         if (id == punteroCamara) {
@@ -1285,6 +1322,7 @@ final class MandoTactil extends View {
             }
         }
         camaraDX = camaraDY = 0;
+        for (Control c : controles) if (!editando && c.dobleBoton >= 0 && c.dobleHasta > ahora) botones |= 1 << c.dobleBoton;
         botones &= ~apagar;
         try {
             nativeEstado(ejes, botones);
@@ -1631,6 +1669,14 @@ final class MandoTactil extends View {
         } else if (elegido == null) {
             filas = 3;
             botones.add(new Pildora(Textos.t(Textos.AJUSTES_CAMARA), true, () -> paginaCamara = true));
+            botones.add(new Pildora(Textos.t(distribucionMovil ? Textos.DISTRIBUCION_MOVIL : Textos.DISTRIBUCION_RESA),
+                distribucionMovil, () -> {
+                    guardarAjustes();  // los ajustes de la distribucion de ahora, antes de cambiarla
+                    distribucionMovil = !distribucionMovil;
+                    ajustes.edit().putBoolean("distribucion_movil", distribucionMovil).apply();
+                    elegido = null;
+                    recargar(Textos.t(distribucionMovil ? Textos.DISTRIBUCION_MOVIL : Textos.DISTRIBUCION_RESA));
+                }));
             botones.add(new Pildora(Textos.t(Textos.VIBRACION) + ": " + Textos.t(vibrar ? Textos.SI : Textos.NO),
                 vibrar, () -> vibrar = !vibrar));
             botones.add(new Pildora(Textos.t(Textos.FPS) + ": " + Textos.t(mostrarFps ? Textos.SI : Textos.NO),

@@ -22,7 +22,8 @@ final class Textos {
         ACTUALIZACION = 67, ACTUALIZACION_TEXTO = 68, DESCARGAR = 69, OMITIR_VERSION = 70,
         OCULTAR_CON_MANDO = 71, HUD_DERECHA = 72,
         AJUSTES_CAMARA = 73, SENS_APUNTAR = 74, SENS_VERTICAL = 75, SUAVIZADO = 76, ZONA_MUERTA = 77,
-        CAMARA_POR_DEFECTO = 78, VOLVER = 79;
+        CAMARA_POR_DEFECTO = 78, VOLVER = 79,
+        DISTRIBUCION_RESA = 80, DISTRIBUCION_MOVIL = 81;
 
     private static final String[][] TEXTOS = {
         { // ingles
@@ -51,7 +52,7 @@ final class Textos {
             "Invert camera (vertical): %s",
             "The game data is missing a file:\n%s\n\nCopy the full GTA San Andreas 1.0 PC folder again.",
             "Update available", "A new version of reSA is out: %1$s (you have %2$s).", "Download", "Skip this version", "Hide with controller: %s", "HUD →",
-            "Camera settings", "Aiming", "Vertical", "Smoothing", "Stick dead zone", "Camera defaults", "< Back"
+            "Camera settings", "Aiming", "Vertical", "Smoothing", "Stick dead zone", "Camera defaults", "< Back", "Buttons: reSA", "Buttons: like the mobile game"
         },
         { // frances
             "Modifier les commandes · %s", "Glissez une commande pour la déplacer · touchez-la pour la régler",
@@ -80,7 +81,7 @@ final class Textos {
             "Inverser la caméra (vertical) : %s",
             "Il manque un fichier dans les données du jeu :\n%s\n\nCopiez à nouveau le dossier complet de GTA San Andreas 1.0 PC.",
             "Mise à jour disponible", "Une nouvelle version de reSA est sortie : %1$s (vous avez la %2$s).", "Télécharger", "Ignorer cette version", "Masquer avec manette : %s", "HUD →",
-            "Réglages caméra", "Visée", "Vertical", "Lissage", "Zone morte stick", "Caméra par défaut", "< Retour"
+            "Réglages caméra", "Visée", "Vertical", "Lissage", "Zone morte stick", "Caméra par défaut", "< Retour", "Boutons : reSA", "Boutons : comme sur mobile"
         },
         { // aleman
             "Steuerung bearbeiten · %s", "Element ziehen zum Verschieben · antippen zum Einstellen",
@@ -109,7 +110,7 @@ final class Textos {
             "Kamera umkehren (vertikal): %s",
             "In den Spieldaten fehlt eine Datei:\n%s\n\nKopiere den vollständigen Ordner von GTA San Andreas 1.0 (PC) erneut.",
             "Update verfügbar", "Eine neue Version von reSA ist da: %1$s (du hast %2$s).", "Herunterladen", "Diese Version überspringen", "Mit Controller ausblenden: %s", "HUD →",
-            "Kamera-Einstellungen", "Zielen", "Vertikal", "Glättung", "Stick-Totzone", "Kamera-Standard", "< Zurück"
+            "Kamera-Einstellungen", "Zielen", "Vertikal", "Glättung", "Stick-Totzone", "Kamera-Standard", "< Zurück", "Tasten: reSA", "Tasten: wie auf dem Handy"
         },
         { // italiano
             "Modifica comandi · %s", "Trascina un comando per spostarlo · toccalo per regolarlo",
@@ -138,7 +139,7 @@ final class Textos {
             "Inverti telecamera (verticale): %s",
             "Manca un file nei dati del gioco:\n%s\n\nCopia di nuovo la cartella completa di GTA San Andreas 1.0 per PC.",
             "Aggiornamento disponibile", "È uscita una nuova versione di reSA: %1$s (hai la %2$s).", "Scarica", "Salta questa versione", "Nascondi col controller: %s", "HUD →",
-            "Impostazioni camera", "Mira", "Verticale", "Fluidità", "Zona morta stick", "Camera predefinita", "< Indietro"
+            "Impostazioni camera", "Mira", "Verticale", "Fluidità", "Zona morta stick", "Camera predefinita", "< Indietro", "Pulsanti: reSA", "Pulsanti: come su mobile"
         },
         { // espanol
             "Editar controles · %s", "Arrastra un control para moverlo · tócalo para ajustarlo", "+ Añadir botón",
@@ -166,7 +167,7 @@ final class Textos {
             "Invertir cámara (vertical): %s",
             "Falta un archivo en los datos del juego:\n%s\n\nVuelve a copiar la carpeta completa del GTA San Andreas 1.0 de PC.",
             "Actualización disponible", "Hay una versión nueva de reSA: %1$s (tienes la %2$s).", "Descargar", "Omitir esta versión", "Ocultar con mando: %s", "HUD →",
-            "Ajustes de cámara", "Al apuntar", "Vertical", "Suavizado", "Zona muerta stick", "Cámara por defecto", "< Volver"
+            "Ajustes de cámara", "Al apuntar", "Vertical", "Suavizado", "Zona muerta stick", "Cámara por defecto", "< Volver", "Botones: reSA", "Botones: como en el móvil"
         },
     };
 

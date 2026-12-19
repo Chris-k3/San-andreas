@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "id": "plane",
+  "reference_height": 540,
+  "note": "Distribucion del GTA SA de movil (TouchDefaultPhoneWidescreen.cfg), para 20:9. Generado por tools/generar_disposicion_movil.py",
+  "controls": [
+    {
+      "action": "pause",
+      "anchor": "right",
+      "x": 61,
+      "y": 56,
+      "size": 46,
+      "hit": 46,
+      "widget": "button"
+    },
+    {
+      "action": "camera",
+      "anchor": "right",
+      "x": 50.6,
+      "y": 172.4,
+      "size": 54.2,
+      "hit": 54.2,
+      "widget": "button"
+    },
+    {
+      "action": "flight_stick",
+      "anchor": "left",
+      "x": 243.8,
+      "y": 407.4,
+      "size": 120,
+      "hit": 150,
+      "widget": "stick"
+    },
+    {
+      "action": "throttle_up",
+      "anchor": "right",
+      "x": 71.2,
+      "y": 458.0,
+      "size": 92.4,
+      "hit": 92.4,
+      "widget": "button"
+    },
+    {
+      "action": "throttle_down",
+      "anchor": "right",
+      "x": 185.6,
+      "y": 459.2,
+      "size": 92.4,
+      "hit": 92.4,
+      "widget": "button"
+    },
+    {
+      "action": "yaw_left",
+      "anchor": "left",
+      "x": 80,
+      "y": 280,
+      "size": 56,
+      "hit": 56,
+      "widget": "button"
+    },
+    {
+      "action": "yaw_right",
+      "anchor": "left",
+      "x": 180,
+      "y": 280,
+      "size": 56,
+      "hit": 56,
+      "widget": "button"
+    },
+    {
+      "action": "aircraft_fire",
+      "anchor": "right",
+      "x": 61.9,
+      "y": 373.7,
+      "size": 76.5,
+      "hit": 76.5,
+      "widget": "button",
+      "capability": "primary_tool"
+    },
+    {
+      "action": "aircraft_alt_fire",
+      "anchor": "right",
+      "x": 161.2,
+      "y": 373.7,
+      "size": 76.5,
+      "hit": 76.5,
+      "widget": "button",
+      "capability": "secondary_tool"
+    },
+    {
+      "action": "landing_gear",
+      "anchor": "right",
+      "x": 48.8,
+      "y": 230.2,
+      "size": 54.2,
+      "hit": 54.2,
+      "widget": "button",
+      "capability": "retractable_gear"
+    },
+    {
+      "action": "exit_vehicle",
+      "anchor": "right",
+      "x": 61.9,
+      "y": 296.5,
+      "size": 76.5,
+      "hit": 76.5,
+      "widget": "button"
+    },
+    {
+      "action": "look_back",
+      "anchor": "right",
+      "x": 161.2,
+      "y": 295.3,
+      "size": 76.5,
+      "hit": 76.5,
+      "widget": "button"
+    },
+    {
+      "action": "air_brake",
+      "anchor": "right",
+      "x": 262,
+      "y": 296,
+      "size": 50,
+      "hit": 50,
+      "widget": "button",
+      "capability": "air_brakes"
+    },
+    {
+      "action": "target_lock",
+      "anchor": "right",
+      "x": 262,
+      "y": 373,
+      "size": 50,
+      "hit": 50,
+      "widget": "button",
+      "capability": "lock_on"
+    }
+  ]
+}

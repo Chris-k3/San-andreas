@@ -115,6 +115,7 @@ def main():
             z.write(ruta, nombre, zipfile.ZIP_STORED)  # sin comprimir: extractNativeLibs="false"
         controles = ROOT / 'assets/controls'
         for ruta in sorted([controles / 'controls_manifest.json', *(controles / 'layouts').glob('*.json'),
+                            *(controles / 'layouts_movil').glob('*.json'),
                             *(controles / 'themes').glob('*.json'), *(controles / 'png/256').glob('*.png')]):
             z.write(ruta, 'assets/controls/' + ruta.relative_to(controles).as_posix(),
                     zipfile.ZIP_STORED if ruta.suffix == '.png' else zipfile.ZIP_DEFLATED)
