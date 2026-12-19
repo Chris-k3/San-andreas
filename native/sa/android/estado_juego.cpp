@@ -116,19 +116,57 @@ extern "C" int resa_clase_arma()
     CPlayerPed *ped = FindPlayerPed();
     if (!ped)
         return CLASE_SIN_ARMA;
-    // en un vehiculo: 1 si lleva armas (el Hunter, el Seasparrow, el Hydra, el Rustler), para los botones de disparo
-    // del helicoptero y del avion
+    // en un vehiculo, lo que tiene, en bits (MandoTactil.java, capacidades: los botones que se ven):
+    //   1  armas (el Hunter, el Seasparrow, el Hydra, el Rustler): los disparos del helicoptero y del avion
+    //   2  suspension hidraulica: las flechas que la mueven
+    //   4  mision secundaria (R3): taxi, policia, ambulancia, bomberos, pizzero, tren de carga
+    //   8  sirena (el claxon la enciende y la apaga)
+    //   16 nitro instalado
+    //   32 brazo o pala (grua, tractor, carretilla, camion de rampa): el stick derecho la sube y la baja
+    //   64 de pasajero: disparar desde el vehiculo
     if (ped->m_nPedFlags.bInVehicle && ped->m_pMyVehicle) {
-        switch (ped->m_pMyVehicle->GetModelIndex()) {
+        CVehicle *vehiculo = ped->m_pMyVehicle;
+        int bits = 0;
+        switch (vehiculo->GetModelIndex()) {
         case MODEL_HUNTER:
         case MODEL_SEASPAR:
         case MODEL_HYDRA:
-        case MODEL_RUSTLER: return 1;
+        case MODEL_RUSTLER: bits |= 1; break;
         default: break;
         }
-        // 2 en un coche con suspension hidraulica: las flechas que la mueven
-        CVehicle *vehiculo = ped->m_pMyVehicle;
-        return vehiculo->GetVehicleType() == VEHICLE_TYPE_CAR && (vehiculo->hFlagsLocal & HF_HYDRAULICS_INSTALLED) ? 2 : 0;
+        if (vehiculo->GetVehicleType() == VEHICLE_TYPE_CAR && (vehiculo->hFlagsLocal & HF_HYDRAULICS_INSTALLED))
+            bits |= 2;
+        switch (vehiculo->GetModelIndex()) {
+        case MODEL_TAXI:
+        case MODEL_CABBIE:
+        case MODEL_AMBULAN:
+        case MODEL_FIRETRUK:
+        case MODEL_FIRELA:
+        case MODEL_PIZZABOY:
+        case MODEL_FREIGHT:
+        case MODEL_HUNTER:
+        case MODEL_POLMAV:
+        case MODEL_SEASPAR: bits |= 4; break;
+        default:
+            if (vehiculo->IsLawEnforcementVehicle())
+                bits |= 4;
+            break;
+        }
+        if (vehiculo->UsesSiren())
+            bits |= 8;
+        if (vehiculo->GetVehicleType() == VEHICLE_TYPE_CAR && (vehiculo->hFlagsLocal & HF_NOS_INSTALLED))
+            bits |= 16;
+        switch (vehiculo->GetModelIndex()) {
+        case MODEL_TOWTRUCK:
+        case MODEL_TRACTOR:
+        case MODEL_FORKLIFT:
+        case MODEL_PACKER:
+        case MODEL_DOZER: bits |= 32; break;
+        default: break;
+        }
+        if (vehiculo->pDriver != ped)
+            bits |= 64;
+        return bits;
     }
     eWeaponType tipo = ped->GetWeapon()->m_eWeaponType;
     switch (tipo) {

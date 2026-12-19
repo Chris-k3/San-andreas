@@ -10,8 +10,11 @@ juego de movil (espacio de 640x448), y su conversion a pantalla es la del juego 
 
 Las disposiciones de reSA usan un alto de referencia de 540 y anclan cada control a un borde, asi que la conversion se
 hace para una pantalla de 20:9 (1200x540, la de un Redmi Note 13 Pro), anclando a la derecha lo que esta en la mitad
-derecha. Como en el movil: saltar es tocar dos veces el boton de correr y agacharse, dos veces el stick (double_tap).
-Lo que el juego de movil no tiene como boton (o que hace con gestos) va en huecos libres, mas pequeno.
+derecha. Cada boton hace una sola cosa: lo que el movil hace con gestos (saltar con dos toques en correr, agacharse
+con dos toques en el stick, cambiar de objetivo deslizando) tiene aqui su boton, en un hueco libre. Los botones de los
+vehiculos solo aparecen en los que los usan (capacidades: sirena, mision, nitro, brazo de grua, hidraulica...).
+Con la opcion "Direccion: flechas", coche, moto, bici y barco usan <nombre>_flechas.json: las flechas del movil
+(WIDGET_POSITION_VEHICLE_STEER_LEFT/RIGHT) en lugar del joystick.
 
 Uso: python3 tools/generar_disposicion_movil.py
 """
@@ -47,6 +50,8 @@ POS = {
     'HYDRAULICS': (554, 245, 'M'),
     'ACCELERATE': (602, 380, 'L'),
     'BRAKE': (541, 381, 'L'),
+    'VEHICLE_STEER_LEFT': (36, 380, 'L'),
+    'VEHICLE_STEER_RIGHT': (99, 381, 'L'),
     'NEGATIVE': (240, 424, 'S'),
     'POSITIVE': (390, 424, 'S'),
     'RHYTHM_UP': (560, 345, 'M'),
@@ -96,15 +101,23 @@ GUINADA = [extra('yaw_left', 'left', 80, 280, 56), extra('yaw_right', 'left', 18
 CAMARA_PIE = extra('camera', 'right', 126, 56, 46)
 CAMARA_COCHE = boton('camera', 'CAM_TOGGLE')
 RADIO = [extra('radio_next', 'right', 191, 56, 46, 'radio'), extra('radio_previous', 'right', 256, 56, 46, 'radio')]
+# saltar y agacharse: en el movil son dos toques en correr y en el stick; aqui, su boton (saltar donde el movil pone
+# frenar, que a pie esta libre)
+SALTAR = control('jump', 541, 381, round(2 * ESCALA['M'] * ANCHA * KX, 1))
+AGACHARSE = extra('crouch', 'right', 290, 480, 54)
+# la sirena o el claxon, en el sitio del claxon del movil: solo uno, segun el vehiculo
+CLAXON = [boton('horn', 'HORN', 'horn_plain'), boton('siren', 'HORN', 'siren')]
+MISION = boton('submission', 'MISSION_START_AND_MISSION_CANCEL', 'activity')
 EQUIPO = [extra(a, 'right', x, 140, 50, 'team') for a, x in
           (('recruit', 170), ('follow', 240), ('stay', 310), ('dismiss', 380))]
 
 DISPOSICIONES = {
     'on_foot': [
         PAUSA, CAMARA_PIE,
-        stick('move_stick', PULGAR, dinamico=True, doble='crouch'),
+        stick('move_stick', PULGAR, dinamico=True),
         extra('map', 'left', 58, 205, 58),
-        boton('sprint', 'BUTTON_SPRINT_AND_SWIM', doble='jump'),
+        boton('sprint', 'BUTTON_SPRINT_AND_SWIM'),
+        SALTAR, AGACHARSE,
         boton('melee', 'TARGETING_AND_ATTACK'),       # el puño; en el agua, bucear
         boton('weapon_next', 'SWAP_WEAPONS'),
         boton('enter_vehicle', 'ENTER_CAR', 'near_vehicle'),
@@ -115,14 +128,16 @@ DISPOSICIONES = {
     ],
     'combat': [
         PAUSA, CAMARA_PIE,
-        stick('move_stick', PULGAR, dinamico=True, doble='crouch'),
-        boton('sprint', 'BUTTON_SPRINT_AND_SWIM', doble='jump'),
+        stick('move_stick', PULGAR, dinamico=True),
+        boton('sprint', 'BUTTON_SPRINT_AND_SWIM'),
+        SALTAR, AGACHARSE,
         boton('aim', 'TARGETING_AND_ATTACK'),
         boton('melee', 'VC_SHOOT', 'melee_weapon'),
         boton('throw', 'VC_SHOOT', 'throwable'),
         boton('photo', 'VC_SHOOT', 'camera_tool'),
         boton('fire', 'VC_SHOOT', 'ranged'),
         boton('fire', 'VC_SHOOT_ALT', 'ranged', key='fire_izquierda'),
+        boton('melee', 'VC_SHOOT_ALT', 'melee_weapon', key='melee_izquierda'),  # golpear con la izquierda mientras se apunta
         boton('weapon_next', 'SWAP_WEAPONS'),
         boton('enter_vehicle', 'ENTER_CAR', 'near_vehicle'),
         extra('weapon_previous', 'right', 262, 296, 50, 'switch_back'),
@@ -135,17 +150,21 @@ DISPOSICIONES = {
         PAUSA, *RADIO, CAMARA_COCHE,
         stick('steering_wheel', VOLANTE),
         boton('accelerate', 'ACCELERATE'),
-        boton('brake', 'BRAKE'),
+        boton('brake', 'BRAKE'),                       # tambien reversa
         boton('handbrake', 'HANDBRAKE_AND_AIR_SHOOT'),
-        boton('nitro', 'CAR_SHOOT'),                   # en el movil, el nitro y las armas del coche van aqui
+        boton('nitro', 'CAR_SHOOT', 'boost'),         # en el movil, el nitro y las armas del coche van aqui
+        boton('driveby', 'CAR_SHOOT', 'passenger_action'),
         boton('exit_vehicle', 'ENTER_CAR'),
-        boton('horn', 'HORN'),
-        boton('submission', 'MISSION_START_AND_MISSION_CANCEL', 'activity'),
+        *CLAXON,
+        MISION,                                        # taxi, policia, ambulancia, bomberos...
+        extra('look_back', 'right', 262, 373, 50),
         boton('hydraulics', 'HYDRAULICS', 'suspension'),
-        extra('hydraulics_up', 'right', 360, 330, 54, 'suspension'),
-        extra('hydraulics_down', 'right', 360, 460, 54, 'suspension'),
-        extra('hydraulics_left', 'right', 430, 395, 54, 'suspension'),
-        extra('hydraulics_right', 'right', 290, 395, 54, 'suspension'),
+        extra('hydraulics_up', 'right', 400, 330, 54, 'suspension'),
+        extra('hydraulics_down', 'right', 400, 460, 54, 'suspension'),
+        extra('hydraulics_left', 'right', 470, 395, 54, 'suspension'),
+        extra('hydraulics_right', 'right', 330, 395, 54, 'suspension'),
+        boton('fork_up', 'HYDRAULICS', 'mechanism'),  # el brazo de la grua, la pala, las horquillas
+        extra('fork_down', 'right', 262, 296, 54, 'mechanism'),
     ],
     'motorcycle': [
         PAUSA, *RADIO, CAMARA_COCHE,
@@ -155,7 +174,8 @@ DISPOSICIONES = {
         boton('handbrake', 'HANDBRAKE_AND_AIR_SHOOT'),
         boton('driveby', 'CAR_SHOOT', 'passenger_action'),
         boton('exit_vehicle', 'ENTER_CAR'),
-        boton('horn', 'HORN'),
+        *CLAXON,
+        MISION,                                         # la moto de policia, la del pizzero
     ],
     'bicycle': [
         PAUSA, CAMARA_COCHE,
@@ -175,7 +195,7 @@ DISPOSICIONES = {
         boton('driveby', 'CAR_SHOOT', 'passenger_action'),
         boton('exit_vehicle', 'ENTER_CAR'),
         boton('look_back', 'HYDRAULICS'),
-        boton('action', 'MISSION_START_AND_MISSION_CANCEL', 'activity'),
+        MISION,                                         # el Predator: vigilante
     ],
     'helicopter': [
         PAUSA, CAMARA_COCHE,
@@ -188,6 +208,7 @@ DISPOSICIONES = {
         boton('action', 'HANDBRAKE_AND_AIR_SHOOT', 'mechanism'),  # el iman: en el movil, en el mismo sitio
         boton('exit_vehicle', 'ENTER_CAR'),
         boton('target_lock', 'HYDRAULICS', 'lock_on'),
+        MISION,                                         # el Hunter, el Maverick de policia: vigilante
     ],
     'plane': [
         PAUSA, CAMARA_COCHE,
@@ -210,7 +231,7 @@ DISPOSICIONES = {
         boton('brake', 'HANDBRAKE_AND_AIR_SHOOT'),
         boton('horn', 'HORN', 'horn'),
         boton('exit_vehicle', 'ENTER_CAR'),
-        boton('submission', 'MISSION_START_AND_MISSION_CANCEL', 'activity'),  # la siguiente estacion
+        MISION,                                         # el tren de carga: la mision del tren
     ],
     'tank': [
         PAUSA, CAMARA_COCHE,
@@ -220,15 +241,17 @@ DISPOSICIONES = {
         boton('fire', 'CAR_SHOOT'),
         boton('exit_vehicle', 'ENTER_CAR'),
         boton('turret_elevate', 'HYDRAULICS', 'turret_pitch'),
+        MISION,                                         # el Rhino: vigilante
     ],
     'fire_engine': [
         PAUSA, CAMARA_COCHE,
         stick('steering_wheel', VOLANTE),
         boton('accelerate', 'ACCELERATE'),
         boton('brake', 'BRAKE'),
-        boton('water_spray', 'CAR_SHOOT'),
+        boton('water_spray', 'CAR_SHOOT'),             # el canon de agua (bomberos y SWAT)
         boton('exit_vehicle', 'ENTER_CAR'),
-        boton('submission', 'MISSION_START_AND_MISSION_CANCEL', 'activity'),
+        *CLAXON,
+        MISION,                                         # bombero
     ],
     'lowrider': [
         PAUSA,
@@ -243,7 +266,16 @@ DISPOSICIONES = {
 }
 
 # lo que se ve a la vez nunca se pisa (los que comparten sitio en el movil, con capacidades que no coinciden)
-EXCLUSIVAS = [{'melee_weapon', 'throwable', 'camera_tool', 'ranged'}, {'primary_tool', 'mechanism'}]
+EXCLUSIVAS = [{'melee_weapon', 'throwable', 'camera_tool', 'ranged'}, {'primary_tool', 'mechanism'},
+              {'siren', 'horn_plain'}, {'boost', 'passenger_action'}, {'suspension', 'mechanism'}]
+
+# con flechas en lugar de joystick (opcion del editor)
+FLECHAS = [boton('steer_left', 'VEHICLE_STEER_LEFT'), boton('steer_right', 'VEHICLE_STEER_RIGHT')]
+for _nombre in ('car', 'motorcycle', 'bicycle', 'boat'):
+    DISPOSICIONES[_nombre + '_flechas'] = [c for c in DISPOSICIONES[_nombre] if c['widget'] != 'stick'] + FLECHAS
+# sin stick, la moto y la bici se inclinan con dos botones encima de las flechas
+for _nombre in ('motorcycle_flechas', 'bicycle_flechas'):
+    DISPOSICIONES[_nombre] += [extra('lean_forward', 'left', 67, 350, 54), extra('lean_back', 'left', 186, 350, 54)]
 
 
 def comprobar(nombre, controles):

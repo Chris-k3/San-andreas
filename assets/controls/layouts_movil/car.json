@@ -85,7 +85,18 @@
       "y": 373.7,
       "size": 76.5,
       "hit": 76.5,
-      "widget": "button"
+      "widget": "button",
+      "capability": "boost"
+    },
+    {
+      "action": "driveby",
+      "anchor": "right",
+      "x": 161.2,
+      "y": 373.7,
+      "size": 76.5,
+      "hit": 76.5,
+      "widget": "button",
+      "capability": "passenger_action"
     },
     {
       "action": "exit_vehicle",
@@ -103,7 +114,18 @@
       "y": 230.2,
       "size": 54.2,
       "hit": 54.2,
-      "widget": "button"
+      "widget": "button",
+      "capability": "horn_plain"
+    },
+    {
+      "action": "siren",
+      "anchor": "right",
+      "x": 48.8,
+      "y": 230.2,
+      "size": 54.2,
+      "hit": 54.2,
+      "widget": "button",
+      "capability": "siren"
     },
     {
       "action": "submission",
@@ -114,6 +136,15 @@
       "hit": 76.5,
       "widget": "button",
       "capability": "activity"
+    },
+    {
+      "action": "look_back",
+      "anchor": "right",
+      "x": 262,
+      "y": 373,
+      "size": 50,
+      "hit": 50,
+      "widget": "button"
     },
     {
       "action": "hydraulics",
@@ -128,7 +159,7 @@
     {
       "action": "hydraulics_up",
       "anchor": "right",
-      "x": 360,
+      "x": 400,
       "y": 330,
       "size": 54,
       "hit": 54,
@@ -138,7 +169,7 @@
     {
       "action": "hydraulics_down",
       "anchor": "right",
-      "x": 360,
+      "x": 400,
       "y": 460,
       "size": 54,
       "hit": 54,
@@ -148,7 +179,7 @@
     {
       "action": "hydraulics_left",
       "anchor": "right",
-      "x": 430,
+      "x": 470,
       "y": 395,
       "size": 54,
       "hit": 54,
@@ -158,12 +189,32 @@
     {
       "action": "hydraulics_right",
       "anchor": "right",
-      "x": 290,
+      "x": 330,
       "y": 395,
       "size": 54,
       "hit": 54,
       "widget": "button",
       "capability": "suspension"
+    },
+    {
+      "action": "fork_up",
+      "anchor": "right",
+      "x": 161.2,
+      "y": 295.3,
+      "size": 76.5,
+      "hit": 76.5,
+      "widget": "button",
+      "capability": "mechanism"
+    },
+    {
+      "action": "fork_down",
+      "anchor": "right",
+      "x": 262,
+      "y": 296,
+      "size": 54,
+      "hit": 54,
+      "widget": "button",
+      "capability": "mechanism"
     }
   ]
 }

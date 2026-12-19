@@ -78,7 +78,7 @@
       "widget": "button"
     },
     {
-      "action": "action",
+      "action": "submission",
       "anchor": "left",
       "x": 58.1,
       "y": 204.9,

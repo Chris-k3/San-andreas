@@ -76,6 +76,16 @@
       "hit": 76.5,
       "widget": "button",
       "capability": "turret_pitch"
+    },
+    {
+      "action": "submission",
+      "anchor": "left",
+      "x": 58.1,
+      "y": 204.9,
+      "size": 76.5,
+      "hit": 76.5,
+      "widget": "button",
+      "capability": "activity"
     }
   ]
 }

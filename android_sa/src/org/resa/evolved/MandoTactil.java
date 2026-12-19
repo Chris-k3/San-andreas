@@ -60,8 +60,11 @@ final class MandoTactil extends View {
      *  se apunta mientras se sostiene, porque apuntar ahi es la guardia de pelea, en la que los botones golpean y no se
      *  sube a vehiculos (un roce lo dejaba puesto hasta la pausa). */
     private boolean conmuta(Control c) {
+        // (reSA 60: tambien con armas cuerpo a cuerpo, para golpear con el mismo pulgar mientras se apunta; se suelta al
+        // cambiar de arma o de disposicion, y al subir o bajar de un vehiculo)
         return alternable(c.accion) && disposicion != null && (disposicion.equals("combat#" + CLASE_FUEGO)
-            || disposicion.equals("combat#" + CLASE_LANZAR) || disposicion.equals("combat#" + CLASE_CAMARA));
+            || disposicion.equals("combat#" + CLASE_LANZAR) || disposicion.equals("combat#" + CLASE_CAMARA)
+            || disposicion.equals("combat#" + CLASE_CUERPO_A_CUERPO));
     }
 
     /** Botones desde los que, arrastrando el dedo, tambien se mueve la camara (disparar y apuntar con un pulgar). */
@@ -89,7 +92,7 @@ final class MandoTactil extends View {
     private static final int SIN_BOTON = -1, ES_L2 = -2, ES_R2 = -3, STICK_ADELANTE = -4, STICK_ATRAS = -5,
         TECLA_ESC = -6, STICKS_ARRIBA = -7, STICKS_ABAJO = -8, STICKS_IZQUIERDA = -9, STICKS_DERECHA = -10,
         DERECHO_ARRIBA = -11, DERECHO_ABAJO = -12, DERECHO_IZQUIERDA = -13, DERECHO_DERECHA = -14, MAPA_ACERCAR = -15,
-        MAPA_ALEJAR = -16;
+        MAPA_ALEJAR = -16, AMBOS_GATILLOS = -17, STICK_IZQUIERDA = -18, STICK_DERECHA = -19;
     // los gatillos en la mascara de un boton extra
     private static final int BIT_L2 = 1 << 20, BIT_R2 = 1 << 21;
 
@@ -126,6 +129,16 @@ final class MandoTactil extends View {
             case "negative_response": case "menu_left": return IZQUIERDA;
             case "weapon_previous": case "target_previous": return ES_L2;
             case "weapon_next": case "target_next": return ES_R2;
+            // la sirena: el claxon la enciende y la apaga en los vehiculos que la tienen
+            case "siren": return L3;
+            // en un vehiculo, L2 y R2 a la vez miran atras (CPad::GetLookBehindForCar)
+            case "look_back": return AMBOS_GATILLOS;
+            // las flechas de la direccion (opcion "Direccion: flechas"): el stick izquierdo a un lado
+            case "steer_left": return STICK_IZQUIERDA;
+            case "steer_right": return STICK_DERECHA;
+            // el brazo de la grua, el tractor o la carretilla, y la rampa del Packer: el stick derecho
+            case "fork_up": case "mechanism_up": return DERECHO_ARRIBA;
+            case "fork_down": case "mechanism_down": return DERECHO_ABAJO;
             case "lean_forward": case "stoppie": return STICK_ADELANTE;
             case "lean_back": case "wheelie": return STICK_ATRAS;
             // la suspension hidraulica al conducir: el stick derecho (CAutomobile::HydraulicControl)
@@ -155,18 +168,30 @@ final class MandoTactil extends View {
             case "combat":
                 return conjunto("near_vehicle", claseArma == CLASE_CUERPO_A_CUERPO ? "melee_weapon"
                     : claseArma == CLASE_LANZAR ? "throwable" : claseArma == CLASE_CAMARA ? "camera_tool" : "ranged");
-            // nativeArma: 2 en un coche con suspension hidraulica
-            case "car": return claseArma == 2 ? conjunto("radio", "suspension") : conjunto("radio");
-            case "motorcycle": return conjunto("radio");
-            // las armas, solo en los que las llevan (nativeArma: 1 en un vehiculo armado)
-            case "helicopter": return claseArma == 1 ? conjunto("primary_tool", "secondary_tool") : conjunto();
-            case "plane":
-                return claseArma == 1 ? conjunto("primary_tool", "secondary_tool", "retractable_gear")
-                    : conjunto("retractable_gear");
+            default: break;
+        }
+        // en un vehiculo, nativeArma son bits (estado_juego.cpp, resa_clase_arma): lo que tiene este vehiculo
+        Set<String> v = conjunto();
+        if ((claseArma & V_ARMAS) != 0) { v.add("primary_tool"); v.add("secondary_tool"); }
+        if ((claseArma & V_HIDRAULICA) != 0) v.add("suspension");
+        if ((claseArma & V_MISION) != 0) v.add("activity");
+        if ((claseArma & V_SIRENA) != 0) v.add("siren"); else v.add("horn_plain");
+        if ((claseArma & V_NITRO) != 0) v.add("boost");
+        if ((claseArma & V_BRAZO) != 0) v.add("mechanism");
+        if ((claseArma & V_PASAJERO) != 0) v.add("passenger_action");
+        switch (disposicion) {
+            case "car": case "car_buttons": case "motorcycle": v.add("radio"); return v;
+            case "plane": v.add("retractable_gear"); return v;
+            case "train": v.add("horn"); return v;
             case "cutscenes": return conjunto("skippable");
+            case "bicycle": case "boat": case "helicopter": case "tank": case "fire_engine": return v;
             default: return conjunto();
         }
     }
+
+    // los bits de nativeArma en un vehiculo (estado_juego.cpp)
+    private static final int V_ARMAS = 1, V_HIDRAULICA = 2, V_MISION = 4, V_SIRENA = 8, V_NITRO = 16, V_BRAZO = 32,
+        V_PASAJERO = 64;
 
     private static final int CLASE_SIN_ARMA = 0, CLASE_CUERPO_A_CUERPO = 1, CLASE_FUEGO = 2, CLASE_LANZAR = 3,
         CLASE_CAMARA = 4;
@@ -196,6 +221,8 @@ final class MandoTactil extends View {
         // el doble toque (distribucion del movil): correr dos veces seguidas salta, el stick dos veces se agacha
         int dobleBoton = SIN_BOTON;
         long ultimoToque, dobleHasta;
+        float bajadaX, bajadaY;  // donde bajo el dedo
+        boolean arrastrando;     // un boton de conCamara que ya mueve la camara
         int tipo, boton;
         boolean derecha, soltar;  // soltar: actua al levantar el dedo (behavior "release")
         float x, y, tam, anchoHit, altoHit;
@@ -249,7 +276,14 @@ final class MandoTactil extends View {
     // la pagina de la camara del editor: al apuntar (parte de la sensibilidad), vertical (parte de la horizontal),
     // suavizado (0 nada, 0.8 mucho) y la zona muerta del stick de movimiento
     private float sensApuntar, sensVertical, suavizado, zonaMuerta;
-    private boolean paginaCamara;
+    private boolean paginaCamara, paginaZona;
+    // la zona de la camara: donde un dedo libre (fuera de los botones) gira la camara, en partes de la pantalla
+    private float zonaIzq, zonaArriba, zonaAbajo;
+    // arrastrar desde disparar, golpear o apuntar tambien mueve la camara (si no, tocar un boton nunca la mueve)
+    private boolean camaraDesdeBotones;
+    // la direccion de coche, moto, bici y barco con flechas en lugar de joystick
+    private boolean direccionFlechas;
+    private final Paint marcoZona = new Paint(Paint.ANTI_ALIAS_FLAG);
     // la distribucion de los botones del GTA SA de movil (layouts_movil/) en lugar de la de reSA
     private boolean distribucionMovil;
     private float suaveX, suaveY;
@@ -319,6 +353,11 @@ final class MandoTactil extends View {
         suavizado = ajustes.getFloat("suavizado", 0f);
         zonaMuerta = ajustes.getFloat("zona_muerta", ZONA_MUERTA);
         distribucionMovil = ajustes.getBoolean("distribucion_movil", false);
+        zonaIzq = ajustes.getFloat("zona_camara_izq", 0.5f);
+        zonaArriba = ajustes.getFloat("zona_camara_arriba", 0f);
+        zonaAbajo = ajustes.getFloat("zona_camara_abajo", 1f);
+        camaraDesdeBotones = ajustes.getBoolean("camara_desde_botones", false);
+        direccionFlechas = ajustes.getBoolean("direccion_flechas", false);
         vibrar = ajustes.getBoolean("vibrar", true);
         mostrarFps = ajustes.getBoolean("fps", false);
         camaraTactil = ajustes.getBoolean("camara_tactil", true);
@@ -403,9 +442,21 @@ final class MandoTactil extends View {
         // disposiciones que no tiene usan la normal
         JSONObject doc = null;
         boolean deMovil = false;
+        String archivo = nombre;  // el nombre del archivo: con flechas, su variante "_flechas" (o car_buttons en reSA)
         if (distribucionMovil) {
-            try { doc = json("controls/layouts_movil/" + nombre + ".json"); deMovil = true; }
-            catch (Exception e) { /* no hay version movil de esta disposicion */ }
+            if (direccionFlechas) {
+                try { doc = json("controls/layouts_movil/" + nombre + "_flechas.json"); archivo = nombre + "_flechas"; }
+                catch (Exception e) { /* sin variante con flechas */ }
+            }
+            if (doc == null) {
+                try { doc = json("controls/layouts_movil/" + nombre + ".json"); }
+                catch (Exception e) { /* no hay version movil de esta disposicion */ }
+            }
+            deMovil = doc != null;
+        }
+        if (doc == null && direccionFlechas && "car".equals(nombre)) {
+            doc = json("controls/layouts/car_buttons.json");
+            archivo = "car_buttons";
         }
         if (doc == null) doc = json("controls/layouts/" + nombre + ".json");
         Set<String> visibles = capacidades(nombre, clase);
@@ -418,7 +469,7 @@ final class MandoTactil extends View {
             if (accion == null) continue;
             Control c = new Control();
             c.accion = accion.getString("id");
-            c.clave = (deMovil ? "movil:" : "") + nombre + "." + e.optString("key", c.accion);
+            c.clave = (deMovil ? "movil:" : "") + archivo + "." + e.optString("key", c.accion);
             String doble = e.optString("double_tap", "");
             if (!doble.isEmpty()) c.dobleBoton = boton(doble);
             switch (e.getString("widget")) {
@@ -476,6 +527,8 @@ final class MandoTactil extends View {
         e.putFloat("opacidad", opacidad).putFloat("tamano", tamano).putFloat("sensibilidad", sensibilidad)
             .putFloat("sens_apuntar", sensApuntar).putFloat("sens_vertical", sensVertical)
             .putFloat("suavizado", suavizado).putFloat("zona_muerta", zonaMuerta)
+            .putFloat("zona_camara_izq", zonaIzq).putFloat("zona_camara_arriba", zonaArriba)
+            .putFloat("zona_camara_abajo", zonaAbajo)
             .putBoolean("vibrar", vibrar);
         // la disposicion editada (las otras se guardaron al salir de su editor)
         if (disposicion != null && cache.containsKey(disposicion)) {
@@ -810,6 +863,9 @@ final class MandoTactil extends View {
             c.origenY = c.tipo == STICK_DINAMICO ? y : c.cy;
             c.dedoX = x;
             c.dedoY = y;
+            c.bajadaX = x;
+            c.bajadaY = y;
+            c.arrastrando = false;
             dobleToque(c);
             if (c.tipo == CAMARA) { punteroCamara = id; camaraX = x; camaraY = y; }
             if (c.tipo == BOTON) {
@@ -839,8 +895,8 @@ final class MandoTactil extends View {
             dobleToque(stick);
             return true;
         }
-        // la mitad derecha libre: camara
-        if (punteroCamara < 0 && x > getWidth() / 2f) {
+        // la zona de la camara (ajustable en el editor, por defecto la mitad derecha): un dedo libre gira la camara
+        if (punteroCamara < 0 && enZonaCamara(x, y)) {
             punteroCamara = id;
             camaraX = x;
             camaraY = y;
@@ -862,6 +918,11 @@ final class MandoTactil extends View {
     }
 
     private static final long DOBLE_TOQUE_MS = 300;
+    private static final float UMBRAL_ARRASTRE = 14;  // unidades de la disposicion
+
+    private boolean enZonaCamara(float x, float y) {
+        return x >= zonaIzq * getWidth() && y >= zonaArriba * getHeight() && y <= zonaAbajo * getHeight();
+    }
 
     private void mover(int id, float x, float y) {
         if (id == punteroCamara) {
@@ -873,7 +934,10 @@ final class MandoTactil extends View {
         for (Control c : controles) {
             if (c.puntero != id) continue;
             // disparar o apuntar y, sin levantar el dedo, mover la camara
-            if (c.tipo == BOTON && conCamara(c.accion)) {
+            if (c.tipo == BOTON && conCamara(c.accion) && camaraDesdeBotones) {
+                // un temblor del dedo al pulsar no gira la camara: primero tiene que salir del umbral
+                if (!c.arrastrando && Math.hypot(x - c.bajadaX, y - c.bajadaY) < UMBRAL_ARRASTRE * escala) continue;
+                if (!c.arrastrando) { c.arrastrando = true; c.dedoX = x; c.dedoY = y; continue; }
                 camaraDX += x - c.dedoX;
                 camaraDY += y - c.dedoY;
             }
@@ -995,6 +1059,7 @@ final class MandoTactil extends View {
 
     private void salirEditor() {
         paginaCamara = false;
+        paginaZona = false;
         editando = false;
         eligiendo = false;
         elegido = null;
@@ -1232,8 +1297,9 @@ final class MandoTactil extends View {
             } catch (UnsatisfiedLinkError e) { /* libmain.so aun no */ }
             String nombre = contexto > 0 && contexto < DISPOSICIONES.length ? DISPOSICIONES[contexto] : null;
             // con arma, la disposicion depende de su clase (el boton de ataque); el coche, de si lleva suspension hidraulica
-            cambiar("combat".equals(nombre) || "car".equals(nombre) || "helicopter".equals(nombre) || "plane".equals(nombre)
-                ? nombre + "#" + clase : nombre);
+            // y los vehiculos, de lo que tienen (sirena, mision, nitro...)
+            cambiar(nombre != null && !"on_foot".equals(nombre) && !"cutscenes".equals(nombre) && !"map".equals(nombre)
+                && !"lowrider".equals(nombre) ? nombre + "#" + clase : nombre);
             int hace = -1;
             try { nativeHud(hudDerecha); hace = nativePadHace(); } catch (UnsatisfiedLinkError e) { /* libmain.so aun no */ }
             boolean ocultar = ocultarConMando && !editando
@@ -1282,6 +1348,9 @@ final class MandoTactil extends View {
                     case ES_R2: ejes[GATILLO_R] = 1; break;
                     case STICK_ADELANTE: ejes[EJE_LY] = -1; break;
                     case STICK_ATRAS: ejes[EJE_LY] = 1; break;
+                    case AMBOS_GATILLOS: ejes[GATILLO_L] = 1; ejes[GATILLO_R] = 1; break;
+                    case STICK_IZQUIERDA: ejes[EJE_LX] = -1; break;
+                    case STICK_DERECHA: ejes[EJE_LX] = 1; break;
                     case STICKS_ARRIBA: ejes[EJE_LY] = ejes[EJE_RY] = -1; flechas = true; break;
                     case STICKS_ABAJO: ejes[EJE_LY] = ejes[EJE_RY] = 1; flechas = true; break;
                     case STICKS_IZQUIERDA: ejes[EJE_LX] = ejes[EJE_RX] = -1; flechas = true; break;
@@ -1665,10 +1734,33 @@ final class MandoTactil extends View {
                 suavizado = 0f;
                 zonaMuerta = ZONA_MUERTA;
             }));
+            botones.add(new Pildora(Textos.t(Textos.ZONA_CAMARA), true, () -> paginaZona = true));
             botones.add(new Pildora(Textos.t(Textos.VOLVER), true, () -> paginaCamara = false));
+        } else if (elegido == null && paginaZona) {
+            // la zona de la camara: tres deslizadores y el recuadro dibujado en la pantalla
+            filas = 3;
+            botones.add(new Pildora(String.format(Textos.t(Textos.CAMARA_DESDE_BOTONES),
+                Textos.t(camaraDesdeBotones ? Textos.SI : Textos.NO)), camaraDesdeBotones, () -> {
+                camaraDesdeBotones = !camaraDesdeBotones;
+                ajustes.edit().putBoolean("camara_desde_botones", camaraDesdeBotones).apply();
+            }));
+            botones.add(new Pildora(Textos.t(Textos.CAMARA_POR_DEFECTO), false, () -> {
+                zonaIzq = 0.5f;
+                zonaArriba = 0f;
+                zonaAbajo = 1f;
+            }));
+            botones.add(new Pildora(Textos.t(Textos.VOLVER), true, () -> { paginaZona = false; paginaCamara = true; }));
         } else if (elegido == null) {
             filas = 3;
             botones.add(new Pildora(Textos.t(Textos.AJUSTES_CAMARA), true, () -> paginaCamara = true));
+            botones.add(new Pildora(Textos.t(direccionFlechas ? Textos.DIRECCION_FLECHAS : Textos.DIRECCION_STICK),
+                direccionFlechas, () -> {
+                    guardarAjustes();
+                    direccionFlechas = !direccionFlechas;
+                    ajustes.edit().putBoolean("direccion_flechas", direccionFlechas).apply();
+                    elegido = null;
+                    recargar(Textos.t(direccionFlechas ? Textos.DIRECCION_FLECHAS : Textos.DIRECCION_STICK));
+                }));
             botones.add(new Pildora(Textos.t(distribucionMovil ? Textos.DISTRIBUCION_MOVIL : Textos.DISTRIBUCION_RESA),
                 distribucionMovil, () -> {
                     guardarAjustes();  // los ajustes de la distribucion de ahora, antes de cambiarla
@@ -1744,11 +1836,29 @@ final class MandoTactil extends View {
         texto.setTextAlign(Paint.Align.LEFT);
         texto.setTextSize(14 * e);
         texto.setFakeBoldText(true);
-        lienzo.drawText(elegido == null ? Textos.t(paginaCamara ? Textos.AJUSTES_CAMARA : Textos.TODOS)
+        lienzo.drawText(elegido == null ? Textos.t(paginaZona ? Textos.ZONA_CAMARA
+            : paginaCamara ? Textos.AJUSTES_CAMARA : Textos.TODOS)
             : nombreControl(elegido), l + 16 * e, t + 26 * e, texto);
         restaurarTexto();
         float y = t + 40 * e;
-        if (elegido == null && paginaCamara) {
+        if (elegido == null && paginaZona) {
+            // el recuadro de la zona, sobre toda la pantalla
+            marcoZona.setStyle(Paint.Style.FILL);
+            marcoZona.setColor(0x2233AAFF);
+            float zl = zonaIzq * getWidth(), zt = zonaArriba * getHeight(), zb = zonaAbajo * getHeight();
+            lienzo.drawRect(zl, zt, getWidth(), zb, marcoZona);
+            marcoZona.setStyle(Paint.Style.STROKE);
+            marcoZona.setStrokeWidth(3 * e);
+            marcoZona.setColor(0xCC33AAFF);
+            lienzo.drawRect(zl, zt, getWidth() - 1.5f * e, zb, marcoZona);
+            float x = l + 16 * e, d = 34 * e;
+            filaDeslizador(lienzo, x, y, dentro, Textos.t(Textos.ZONA_DESDE), (zonaIzq - 0.3f) / 0.55f,
+                Math.round(zonaIzq * 100) + "%", f -> zonaIzq = 0.3f + f * 0.55f);
+            filaDeslizador(lienzo, x, y + d, dentro, Textos.t(Textos.ZONA_ARRIBA), zonaArriba / 0.5f,
+                Math.round(zonaArriba * 100) + "%", f -> zonaArriba = f * 0.5f);
+            filaDeslizador(lienzo, x, y + 2 * d, dentro, Textos.t(Textos.ZONA_ABAJO), (zonaAbajo - 0.5f) / 0.5f,
+                Math.round(zonaAbajo * 100) + "%", f -> zonaAbajo = 0.5f + f * 0.5f);
+        } else if (elegido == null && paginaCamara) {
             float x = l + 16 * e, d = 34 * e;
             filaDeslizador(lienzo, x, y, dentro, Textos.t(Textos.CAMARA), (sensibilidad - 0.2f) / 3.8f,
                 porcentaje(sensibilidad), f -> sensibilidad = 0.2f + f * 3.8f);

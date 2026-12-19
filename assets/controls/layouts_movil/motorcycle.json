@@ -104,7 +104,28 @@
       "y": 230.2,
       "size": 54.2,
       "hit": 54.2,
-      "widget": "button"
+      "widget": "button",
+      "capability": "horn_plain"
+    },
+    {
+      "action": "siren",
+      "anchor": "right",
+      "x": 48.8,
+      "y": 230.2,
+      "size": 54.2,
+      "hit": 54.2,
+      "widget": "button",
+      "capability": "siren"
+    },
+    {
+      "action": "submission",
+      "anchor": "left",
+      "x": 58.1,
+      "y": 204.9,
+      "size": 76.5,
+      "hit": 76.5,
+      "widget": "button",
+      "capability": "activity"
     }
   ]
 }

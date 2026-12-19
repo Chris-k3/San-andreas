@@ -1135,6 +1135,15 @@
         "512": "controls/png/512/speed_gauge.png"
       },
       "shape": "circle"
+    },
+    "siren": {
+      "svg": "controls/source/svg/car/siren.svg",
+      "png": {
+        "128": "controls/png/128/siren.png",
+        "256": "controls/png/256/siren.png",
+        "512": "controls/png/512/siren.png"
+      },
+      "shape": "octagon"
     }
   },
   "controls": [
@@ -2047,6 +2056,20 @@
       ],
       "input_type": "digital",
       "behavior": "hold",
+      "editable": true,
+      "mapping_status": "engine_agnostic"
+    },
+    {
+      "id": "siren",
+      "label": "Sirena",
+      "icon": "siren",
+      "contexts": [
+        "car",
+        "motorcycle",
+        "fire_engine"
+      ],
+      "input_type": "digital",
+      "behavior": "press",
       "editable": true,
       "mapping_status": "engine_agnostic"
     },

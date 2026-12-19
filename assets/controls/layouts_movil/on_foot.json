@@ -29,8 +29,7 @@
       "y": 407.4,
       "size": 120,
       "hit": 150,
-      "widget": "dynamic_stick",
-      "double_tap": "crouch"
+      "widget": "dynamic_stick"
     },
     {
       "action": "map",
@@ -48,8 +47,25 @@
       "y": 459.2,
       "size": 92.4,
       "hit": 92.4,
-      "widget": "button",
-      "double_tap": "jump"
+      "widget": "button"
+    },
+    {
+      "action": "jump",
+      "anchor": "right",
+      "x": 185.6,
+      "y": 459.2,
+      "size": 76.5,
+      "hit": 76.5,
+      "widget": "button"
+    },
+    {
+      "action": "crouch",
+      "anchor": "right",
+      "x": 290,
+      "y": 480,
+      "size": 54,
+      "hit": 54,
+      "widget": "button"
     },
     {
       "action": "melee",
